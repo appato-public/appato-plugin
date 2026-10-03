@@ -40,7 +40,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "ad6b8373ccb7";
+const BUILD = "ce38521bb017";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2455,6 +2455,11 @@ async function cron(args = []) {
     const body = /** @type {Wire<CronRun>} */ (await res.json());
     if (res.status === 404) throw apiResponseError(body, `no cron "${name}" in appato.json`);
     if (sub === "run") {
+      // Only 200 and 422 carry a run (422 = it ran and did not succeed);
+      // anything else is a refusal or a failed request carrying `{ error }`.
+      if (res.status !== 200 && res.status !== 422) {
+        throw apiResponseError(body, `cron run failed (${res.status})`);
+      }
       const ok = res.ok && body.status === "ok";
       const detail = body.error ? ` — ${body.error}` : "";
       console.log(
