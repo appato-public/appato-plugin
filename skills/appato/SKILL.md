@@ -959,6 +959,53 @@ Behavior worth knowing (don't rebuild any of it):
 - An app may have at most 10 schedules, firing at most once a minute; a push
   that exceeds either fails with the limit in the error.
 
+## Deferred tasks (work that outlives a request, or runs at an exact time)
+
+A request or webhook handler's `ctx.waitUntil` ends with that invocation
+(~30 s). And an app can't call itself: fetching its own hostname fails, and
+`ctx.exports` runs inside the caller's lifetime. When work must continue
+past that — "reply after the model finishes", "keep polling for a minute" —
+or must happen at one exact moment — "book the court the instant the slot
+opens" — use `defer`:
+
+```ts
+import { defer, handleWebhook, requireTask } from "./_appato.js";
+
+handleWebhook("whatsapp", async (request) => {
+  const msg = await request.json();
+  await defer("/tasks/reply", { chat: msg.chat });            // runs now, fresh
+  await defer("/tasks/book", { court: 3 }, { at: slotOpens }); // Date or ms
+  return new Response("ok");
+});
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/tasks/book") {
+      const task = requireTask(request);   // 404s ordinary visitors
+      const { court } = await request.json();
+      // ... book it; task.scheduledAt is when it was due ...
+      return new Response(`booked court ${court}`); // kept in the logs
+    }
+    ...
+  },
+};
+```
+
+- `defer(path, body?, { delayMs } | { at })` returns the task id. The
+  platform POSTs `body` (JSON) to `path` as a **new invocation with its own
+  5-minute deadline**, to the millisecond (an `at` already past runs now).
+  For longer work, have the task `defer` its own next step.
+- **At most once.** A non-2xx, an error, or a timeout is logged (`appato
+  logs`, the console's Logs tab under Schedules) and never retried. If a
+  retry is right, the handler decides and calls `defer` again — and since
+  "at most once" includes "maybe not at all", record what matters in
+  storage first.
+- Up to 365 days ahead, 64 KiB of body (store big data, pass a key), 1000
+  queued per app. A task that came due while the app was paused or over
+  budget is dropped, never run late.
+- No crons faster than a minute — for one exact moment, `defer` with `at`.
+
 ## Custom domains (a real address for the app)
 
 When the user asks for a real address — "can this live at lunch.acme.com",
