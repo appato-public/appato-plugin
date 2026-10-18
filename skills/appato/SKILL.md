@@ -702,7 +702,7 @@ transaction. A thrown error rolls back nothing already written. Writing a
 value identical to the current one still counts as a write (watchers fire).
 
 Keys are plain strings, relative to their scope; use `/`-separated prefixes
-as collections (`messages/`, `votes/`). Values are JSON (≤1MB each; ~100MB
+as collections (`messages/`, `votes/`). Values are JSON (≤1MB each; ~1GB
 per app). Nothing is
 reserved — the same key in two scopes is two different values. **Never let
 one value grow without bound** (a game log, a history array, an audit

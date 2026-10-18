@@ -40,7 +40,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "3be718d6559b";
+const BUILD = "e5ae6ba48d4a";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -969,7 +969,7 @@ PUBLIC PATHS — internet-facing pages (docs: appato.json "public")
   www.{apex} redirects to the apex.
 
 LIMITS (per app)
-  1MB/value · 100MB total · watch
+  1MB/value · 1GB total · watch
   <= 500 entries/prefix (paginate with list/SQL past that) · presence data
   <= 2KB · broadcast <= 32KB
   files: 1GB/file · 100GB/app · 10,000 files/app
