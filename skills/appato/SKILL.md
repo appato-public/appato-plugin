@@ -1247,8 +1247,9 @@ hostname, that address takes precedence — use it everywhere instead of the
 
 Every app is $1 a month with $1 of usage included. `appato create` (and
 `restore`) can refuse with `APPATO_ERROR code=subscription_required` — a
-workspace without a card has exactly one app — or `code=ceiling_reached` —
-a subscribed workspace's ceiling can't cover another app's dollar. Both carry
+workspace without a card has used its free apps (one, by default) — or
+`code=ceiling_reached` — a subscribed workspace's ceiling can't cover another
+app's dollar. Both carry
 an `action_url`: relay it to the user verbatim and stop; never work around
 it (no reusing another app's slug, no trashing apps to make room).
 `held=true` in `APPATO_STATUS` means the app is on hold for billing: it is
