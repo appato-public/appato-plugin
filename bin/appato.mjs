@@ -40,7 +40,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "e5ae6ba48d4a";
+const BUILD = "3593361566a4";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -3720,7 +3720,10 @@ async function emailCommand(args = []) {
     const body = /** @type {Wire<EmailMessage>} */ (await res.json());
     if (!res.ok) throw apiResponseError(body, `email get failed (${res.status})`);
     if (args.includes("--json")) {
-      console.log(JSON.stringify(body));
+      // Bodies are sensitive content: --json carries them only with --body,
+      // same as the human view.
+      const { body: content, ...metadata } = body;
+      console.log(JSON.stringify(args.includes("--body") ? body : metadata));
       return;
     }
     console.log(`${body.direction} ${body.state} — ${body.id}`);
