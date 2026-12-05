@@ -53,13 +53,12 @@ appato.com
 
 ## What is in the bundle
 
-- `skills/appato/SKILL.md` — the workflow (open agent-skills standard; loaded
-  by both Claude Code and Codex). Everything below its frontmatter is
-  generated from `docs/agent/` (the one source, also published on the website)
-  by `npm run build:agent-docs`. It carries the guide and the app
-  conventions; every other topic is read on demand with
+- `skills/appato/SKILL.md` — the one skill: the workflow (open agent-skills
+  standard; loaded by both Claude Code and Codex). Everything below its
+  frontmatter is generated from `docs/agent/` (the one source, also published
+  on the website) by `npm run build:agent-docs`. It carries the guide and the
+  app conventions; every other topic is read on demand with
   `appato guide <topic>`, which the CLI prints offline.
-- `skills/appato-webhooks/SKILL.md` — the webhooks topic as its own skill.
 - `scripts/appato.mjs` — a copy of the CLI, generated from `cli/src/` by
   `npm run build:cli` (untracked here; deploy regenerates it before
   publishing). Nothing puts it on PATH: the sign-in monitor runs it by path,

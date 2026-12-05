@@ -4,9 +4,10 @@ description: >-
   Build, change, deploy, and troubleshoot small internal web apps
   ("utilities") on appato, and report bugs in the appato platform or CLI
   through its CLI-independent intake. Use whenever the user asks for an appato
-  app or internal team utility, reports appato or CLI failures, unexpected
-  platform behavior, failed or wedged deploys, appato.com 5xx responses, or
-  wants to send appato feedback.
+  app or internal team utility, wants an appato app to receive inbound
+  webhooks or third-party callbacks, reports appato or CLI failures,
+  unexpected platform behavior, failed or wedged deploys, appato.com 5xx
+  responses, or wants to send appato feedback.
 compatibility: Requires Node.js 20+ and network access to appato.com and *.appato.app.
 allowed-tools: Bash(appato *)
 ---
@@ -499,9 +500,8 @@ from Workspace → Billing in the console.
   tooling and the CLI permanently excludes it from deploys. Appato itself
   still type-strips rather than typechecking user code.
 - If the app must receive public third-party callbacks that cannot use member
-  SSO, read the webhooks topic first (`appato guide webhooks`, or the
-  `appato-webhooks` skill). Keep webhook mechanics out of ordinary
-  authenticated `fetch` routes.
+  SSO, read the webhooks topic first (`appato guide webhooks`). Keep webhook
+  mechanics out of ordinary authenticated `fetch` routes.
 - For state, use the built-in storage + realtime APIs
   (`appato guide data`). Do not call external databases unless the user
   provides one.

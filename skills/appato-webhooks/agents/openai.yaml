@@ -1,4 +1,0 @@
-interface:
-  display_name: "Appato Webhooks"
-  short_description: "Add inbound HTTP webhooks to Appato apps"
-  default_prompt: "Use $appato-webhooks to provision and implement a securely verified inbound webhook for this Appato app."
