@@ -3,10 +3,11 @@ name: appato-webhooks
 description: Provision and implement public inbound HTTP webhooks for an Appato app. Use when an app must receive third-party callbacks, event deliveries, verification challenges, or any request that cannot use Appato member SSO. Covers requesting opaque URLs by label, handleWebhook(), sender verification, testing, rotation, and revocation. Do not use for ordinary authenticated app routes, outbound HTTP calls, scheduled jobs, browser realtime, or general Appato development.
 ---
 
+<!-- agent-docs:start (generated from docs/agent/ by `npm run build:agent-docs` — edit there) -->
 # Appato webhooks
 
-Use this together with the `appato` skill. The normal Appato workflow owns
-checkout, editing, pushing, and logs. This skill owns the public webhook
+Read this together with the appato guide. The normal appato workflow owns
+checkout, editing, pushing, and logs. This page covers the public webhook
 capability and its code handler.
 
 ## Request the webhook first
@@ -137,3 +138,4 @@ is not the platform contract.
 Limits: 5 MiB request body; coarse abuse brake around 1,000 requests/minute
 per app per Cloudflare location. Platform `429`, `500`, and `503` responses
 are retry-oriented and providers may retry them.
+<!-- agent-docs:end -->

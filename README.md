@@ -3,8 +3,10 @@
 The distributable bundle installed into users' coding agents:
 
 - `skills/appato/SKILL.md` — the workflow (open agent-skills standard; loaded
-  by both Claude Code and Codex). Its marked machine-contract reference is
-  generated from `cli/src/machine.mjs` by `npm run build:plugin-skill`.
+  by both Claude Code and Codex). Everything below its frontmatter is
+  generated from `docs/agent/` (the one source, also published on the website)
+  by `npm run build:agent-docs`, including the machine-contract reference
+  derived from `cli/src/machine.mjs`.
 - `bin/appato` + `bin/appato.mjs` — the CLI. Claude Code (>=2.1.91) puts
   plugin `bin/` on the Bash tool's PATH, so `appato` is a bare command with
   no install step; the `.mjs` is generated from `cli/src/` by `npm run

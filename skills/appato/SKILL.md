@@ -10,6 +10,7 @@ description: >-
 allowed-tools: Bash(appato *)
 ---
 
+<!-- agent-docs:start (generated from docs/agent/ by `npm run build:agent-docs` — edit there) -->
 # Building apps on appato
 
 appato hosts small web apps for the user's company — internal by default,
@@ -40,6 +41,31 @@ The CLI anchors itself: inside an app (any depth), commands act on that app;
 outside, `appato status` lists apps the caller may build and which are checked
 out below the current directory. You never need to be in a special directory.
 
+## Version control
+
+appato is the version control for an app — there is no Git in this
+workflow. Every `appato push` stores an immutable, numbered version on the
+platform and deploys it.
+
+| Git habit | On appato |
+| --- | --- |
+| commit and push | `appato push -m "..."` |
+| log, diff, show | `appato history`, `appato show <version> [path]` |
+| revert | `appato rollback <version>` (restores it as a new version) |
+| clone, pull | `appato clone <slug>`, `appato sync` |
+| pull request | none — the version history and the live app are the record |
+
+- Don't run `git init`, commit app files, create a GitHub repository, or
+  open a pull request for an appato app unless the user asks for one.
+- If your environment handed you a Git repository or branch (cloud coding
+  sessions usually do), the app does not live there. Unless the user asked
+  for the app to live in that repository, keep it in its own directory
+  outside it (e.g. `~/appato/<slug>/`) and commit nothing about it.
+- A sandbox's disk is temporary and the platform is not: push is the save.
+  Unpushed work disappears with the sandbox.
+- Report a change as its deploy status (workflow step 9), never as a commit
+  or a pull-request link.
+
 ## Workflow
 
 For a request specifically about an appato platform or CLI failure, or to
@@ -47,15 +73,20 @@ report appato feedback, skip bootstrap and orientation and go directly to
 "Reporting platform bugs." Do not probe guessed CLI subcommands.
 
 1. **Bootstrap** — find a working `appato`, in this order:
-   1. `command -v appato` — in Claude Code this plugin puts `appato` on
-      the Bash tool's PATH, so it's normally just available; verify with
+   1. `command -v appato` — with the appato plugin in Claude Code,
+      `appato` is already on the Bash tool's PATH; verify with
       `appato --version` and use bare `appato` for every command below.
    2. `~/.appato/bin/appato` (self-installed copy; PATH not refreshed)
-   3. Install it with the copy bundled in this plugin — one command, no
-      shell scripting:
-      `node "${CLAUDE_PLUGIN_ROOT}/bin/appato.mjs" install`
-      then use `~/.appato/bin/appato`. This is the normal path in Codex
-      (which doesn't put plugin binaries on PATH). Note for Codex: this
+   3. Install it — one command, needs Node.js 20+:
+      - No plugin: `curl -fsSL https://appato.com/install.sh | sh`. To
+        avoid piping to a shell, download
+        `https://appato.com/cli/appato.mjs` and run
+        `node appato.mjs install`.
+      - With the appato plugin (the normal path in Codex, which doesn't
+        put plugin binaries on PATH):
+        `node "${CLAUDE_PLUGIN_ROOT}/bin/appato.mjs" install`
+
+      Either way, then use `~/.appato/bin/appato`. Note for Codex: this
       writes to ~/.appato (outside the workspace) and fetches from the
       network, so Codex will ask to run it outside the sandbox — that's
       expected, once per machine; tell the user so it doesn't read as an
@@ -69,19 +100,29 @@ report appato feedback, skip bootstrap and orientation and go directly to
    for `Bash(appato *)` via /permissions or settings so every appato
    command is covered once.
 
+   **When appato.com can't be reached** (a sandbox that allowlists hosts —
+   a Claude Code cloud session answers 403 with
+   `x-deny-reason: host_not_allowed`): stop and tell the user to allow
+   `appato.com` and `*.appato.app` in that environment's network settings.
+   Never look for a mirror or another route.
+
    **Logging in**: if any command says the user isn't logged in, take the
    best of these that works — approval order never matters, because any
-   later appato command completes a pending login itself.
-   1. **In Claude Code:** run `appato login --no-wait` — it prints an
-      approval URL and exits immediately. Share the URL, then **keep
+   later appato command completes a pending login itself. Sign-in never
+   blocks building: everything before `appato create` needs no account, so
+   share the approval URL and keep writing the app while the user approves.
+   1. **In Claude Code with the appato plugin:** run
+      `appato login --no-wait` — it prints an approval URL and exits
+      immediately. Share the URL, then **keep
       working**: scaffold the app directory, write code, do anything that
-      doesn't need the network. Do NOT end the turn just to wait. This
+      doesn't need the network. Do NOT end the turn just to wait. The
       plugin's `appato-login` monitor interjects `APPATO_LOGIN_COMPLETE` the
       moment the user approves; resume the appato commands then. If you run
       out of offline work and it still hasn't arrived, end the turn saying
       you'll continue once they approve — doing the work first is the win,
       and the interjection never comes if they haven't approved yet.
-   2. **In Claude Code without monitors** — they need an interactive CLI
+   2. **In Claude Code without the plugin, or without monitors** — monitors
+      come with the plugin and need an interactive CLI
       session, so they're absent on Amazon Bedrock, Google Cloud Agent
       Platform and Microsoft Foundry, in non-interactive runs, and when
       `DISABLE_TELEMETRY` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is
@@ -89,9 +130,11 @@ report appato feedback, skip bootstrap and orientation and go directly to
       command, read its output and share the approval URL it prints — no
       browser opens on a headless box, so nobody sees that URL unless you
       relay it. Claude Code re-invokes you when the command exits. Still
-      nothing for the user to type.
-   3. **In Codex, or when the permission system blocks the above:** run
-      `appato login --no-wait`, share the URL, and continue once the user
+      nothing for the user to type. Keep building while it waits.
+   3. **In Codex or any other agent, or when the permission system blocks
+      the above:** run
+      `appato login --no-wait`, share the URL, keep building, and continue
+      with appato commands once the user
       confirms they approved. Codex has no monitors and does not re-invoke
       you when a background command exits, so never block a shell call
       waiting on approval. A blocked command is correct behavior, not an
@@ -118,7 +161,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
    distinct from existing apps. Then run:
    `appato create <slug> --title "PTO Tracker" --description "..."
    --emoji "🌴" --label "PTO"`.
-   This creates the `./<slug>/` directory itself — cd in afterward. If the
+   This creates the `./<slug>/` directory itself — cd in afterward. If you
+   wrote the app before sign-in finished, run `create` from inside your
+   directory instead — it must be named after the slug and hold no
+   `appato.json` yet — and the CLI uses it in place. If the
    slug is taken, the error lists similar existing apps — pick a more
    specific slug informed by that list (e.g. `eng-pto-tracker`), never a
    numbered suffix. If it's unclear whether a similar app already covers
@@ -222,8 +268,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
    you changed files but cannot push (not logged in, CLI missing), say so
    and tell the user what's needed.
 10. **If appato says a newer version or build is available:** when bare
-    `appato` comes from this plugin (Claude Code), the plugin updates itself
-    within a session or two — do NOT run `appato upgrade` (it writes
+    `appato` comes from the appato plugin (Claude Code), the plugin updates
+    itself within a session or two — do NOT run `appato upgrade` (it writes
     `~/.appato/bin` and cannot replace the plugin's copy); just tell the user
     they can run `/plugin marketplace update appato` then `/reload-plugins`
     to get it now. If the CLI refuses to run as too old, run `appato upgrade`
@@ -263,6 +309,27 @@ curl -sS -m 10 https://appato.com/api/bug-report \
   retry in a loop.
 - Report PLATFORM bugs only — never bugs in the app you are building (those
   you fix, workflow step 8) and never secrets or full file contents.
+
+## Answering "where is my app?"
+
+`appato status` shows the deploy state and URL. Share the URL with the user
+when a push succeeds — anyone in their company org can open it (and, for a
+Public app, anyone at all can open its public paths). If the app has a custom
+hostname, that address takes precedence — use it everywhere instead of the
+`{app}-{org}.appato.app` one (`appato domain` lists them).
+
+### Billing
+
+Every app is $1 a month with $1 of usage included. `appato create` (and
+`restore`) can refuse with `APPATO_ERROR code=subscription_required` — a
+workspace without a card has used its free apps (one, by default) — or
+`code=ceiling_reached` — a subscribed workspace's ceiling can't cover another
+app's dollar. Both carry
+an `action_url`: relay it to the user verbatim and stop; never work around
+it (no reusing another app's slug, no trashing apps to make room).
+`held=true` in `APPATO_STATUS` means the app is on hold for billing: it is
+deployed but not serving, nothing is lost, and a billing contact fixes it
+from Workspace → Billing in the console.
 
 ## CLI output contract
 
@@ -403,8 +470,8 @@ below explains what the important results mean.
   `login --no-wait`: share `url` with the user; after they approve, any
   appato command completes the login.
 - `APPATO_LOGIN_COMPLETE user=<json-string> orgs=<json-string>` — arrives
-  from this plugin's login monitor the moment the user approves; the CLI is
-  now authenticated as `user`, so resume whatever was waiting on it.
+  from the appato plugin's login monitor the moment the user approves; the
+  CLI is now authenticated as `user`, so resume whatever was waiting on it.
 - `APPATO_INSTALLED version=<semver> path=<json-string>` — CLI installed
   at `path`; use it for subsequent commands.
 - `APPATO_CRONS app=<org>/<slug> count=<n> suspended=<true|false>` followed
@@ -1234,24 +1301,4 @@ Machine lines:
 - `APPATO_FILE_DELETED app=<org>/<slug> scope=<scope> key=<json-string>
   existed=<true|false>` — delete is idempotent; `existed` says whether
   anything was there.
-
-## Answering "where is my app?"
-
-`appato status` shows the deploy state and URL. Share the URL with the user
-when a push succeeds — anyone in their company org can open it (and, for a
-Public app, anyone at all can open its public paths). If the app has a custom
-hostname, that address takes precedence — use it everywhere instead of the
-`{app}-{org}.appato.app` one (`appato domain` lists them).
-
-### Billing
-
-Every app is $1 a month with $1 of usage included. `appato create` (and
-`restore`) can refuse with `APPATO_ERROR code=subscription_required` — a
-workspace without a card has used its free apps (one, by default) — or
-`code=ceiling_reached` — a subscribed workspace's ceiling can't cover another
-app's dollar. Both carry
-an `action_url`: relay it to the user verbatim and stop; never work around
-it (no reusing another app's slug, no trashing apps to make room).
-`held=true` in `APPATO_STATUS` means the app is on hold for billing: it is
-deployed but not serving, nothing is lost, and a billing contact fixes it
-from Workspace → Billing in the console.
+<!-- agent-docs:end -->

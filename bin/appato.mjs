@@ -40,7 +40,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "3593361566a4";
+const BUILD = "e30b004bfc32";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -689,10 +689,9 @@ usage:
 }
 
 /** The app-building reference, for agents (and humans) who need the API
- * surface without the plugin skill at hand. Mirror of the appato skill —
- * keep the two in sync when the platform SDK changes. */
-function sdkHelp() {
-  console.log(`Building apps on appato — the platform API reference
+ * surface without the agent docs at hand. The one copy: scripts/agent-docs.mjs
+ * imports it to publish https://appato.com/docs/sdk.md. */
+const SDK_HELP = `Building apps on appato — the platform API reference
 
 APPS
   One directory per app; entrypoint index.ts (or .js) exports a fetch
@@ -981,7 +980,10 @@ WORKFLOW
   LOGS: after a failing probe or a bug report, run appato logs — an
   errors-first bounded snapshot since the deployed version went live
   (exits immediately; it never follows). Check it BEFORE adding debug
-  endpoints or guessing at a cause.`);
+  endpoints or guessing at a cause.`;
+
+function sdkHelp() {
+  console.log(SDK_HELP);
 }
 
 // ---------------------------------------------------------------------------
