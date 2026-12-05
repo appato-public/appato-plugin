@@ -66,8 +66,9 @@ platform and deploys it.
   outside it (e.g. `~/appato/<slug>/`) and commit nothing about it.
 - A sandbox's disk is temporary and the platform is not: push is the save.
   Unpushed work disappears with the sandbox.
-- Report a change as its deploy status (workflow step 9), never as a commit
-  or a pull-request link.
+- Report a change as its deploy status — the live URL and version the push
+  printed (workflow step 9 of `appato guide`) — never as a commit or a
+  pull-request link.
 
 `appato create` and `appato clone` write an `AGENTS.md` (plus a `CLAUDE.md`
 that imports it) into the app directory — the short form of these rules for
@@ -112,9 +113,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
       - No plugin: download the CLI and install it as two separate
         commands —
         `curl -fsSL https://appato.com/cli/appato.mjs -o /tmp/appato.mjs`,
-        then `node /tmp/appato.mjs install`. Never pipe a download into a
-        shell (`curl … | sh`); agent permission systems block that pattern,
-        and rightly.
+        then `node /tmp/appato.mjs install`, which checks the download
+        against `https://appato.com/cli/appato.mjs.sha256` before
+        installing it. Never pipe a download into a shell (`curl … | sh`);
+        agent permission systems block that pattern, and rightly.
       - With the appato plugin (the normal path in Codex, which doesn't
         put plugin binaries on PATH):
         `node "${CLAUDE_PLUGIN_ROOT}/bin/appato.mjs" install`
