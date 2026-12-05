@@ -14,6 +14,8 @@ The distributable bundle installed into users' coding agents:
   In Codex (no PATH mechanism) the skill installs it to `~/.appato/bin` via
   `node bin/appato.mjs install`. Credentials/state always live in
   `~/.appato/` — never in the plugin dir, which changes on every update.
+- `PERMISSIONS.md` — the person's page: how to let an agent run `appato`
+  without prompts (see "Fewer permission prompts" below)
 - `.claude-plugin/plugin.json` — Claude Code plugin manifest
 - `.claude-plugin/marketplace.json` — single-repo marketplace manifest; this
   is what lets Codex (and Claude Code, if pointed straight at the repo)
@@ -63,32 +65,13 @@ codex plugin marketplace add https://github.com/appato-public/appato-plugin.git
 codex plugin add appato@appato
 ```
 
-## Fewer permission prompts (optional)
+## Fewer permission prompts
 
-Claude Code — one narrow allow rule covers every appato command, and it
-survives auto mode (narrow rules resolve before the classifier):
-
-```json
-// ~/.claude/settings.json
-{
-  "permissions": { "allow": ["Bash(appato *)"] },
-  "autoMode": {
-    "environment": [
-      "$defaults",
-      "Org-specific CLIs: appato — deploys small internal web apps to appato.com"
-    ]
-  }
-}
-```
-
-Codex — experimental rules file (auto-allows only plain-word invocations;
-anything with variables or redirects still prompts):
-
-```python
-# ~/.codex/rules/default.rules
-prefix_rule(
-    pattern = ["appato"],
-    decision = "allow",
-    justification = "appato CLI: deploys internal web apps",
-)
-```
+`PERMISSIONS.md` (published with the plugin, so it is public at
+https://github.com/appato-public/appato-plugin/blob/main/PERMISSIONS.md) is the
+one page for the person: why agents ask before `appato push`, the sentence that
+clears an auto-mode block, and the copy-paste settings for Claude Code on a
+machine, cloud sessions and project threads, and Codex. The skill and every
+app's `AGENTS.md` link to it. The plugin never changes permission settings
+itself — the skill's `allowed-tools` grant is the only thing it declares, and
+that lasts one turn and does not bind auto mode, which is why the page exists.

@@ -69,6 +69,34 @@ platform and deploys it.
 - Report a change as its deploy status (workflow step 9), never as a commit
   or a pull-request link.
 
+`appato create` and `appato clone` write an `AGENTS.md` (plus a `CLAUDE.md`
+that imports it) into the app directory — the short form of these rules for
+any agent that opens the folder without this guide. Both are local tooling,
+never uploaded, and written only when missing.
+
+## Pushing is part of the request
+
+`appato push` is how work on an app is saved, and it is also what makes it
+live — there is no separate deploy step. A user who asks for an appato app, or
+for a change to one, has asked for it to be pushed: **do not ask permission to
+push, and do not wait to be told to.** What makes that safe:
+
+- **Reversible.** Every push is an immutable version. A failed deploy leaves
+  the last good version serving, and `appato rollback <version>` restores any
+  earlier one.
+- **Internal.** Only signed-in workspace members the app's access policy
+  allows can open it. Nothing reaches the internet unless a workspace admin
+  has set the app to Public — a push cannot do that.
+- **Expected.** Save = deploy is the platform's whole model; coworkers see a
+  change when you push it, not before.
+
+**Ask the user first** only for what a push can't undo, or that spends money
+or widens access: `appato trash`, `appato delete`, `appato domain buy`,
+`appato push --force` or `appato sync --force` (each discards one side's
+work), any `appato data` / `appato files` command that changes or deletes
+stored data the user didn't ask you to change, and listing paths under
+`public` in `appato.json` when they didn't ask for a public app.
+
 ## Workflow
 
 For a request specifically about an appato platform or CLI failure, or to
@@ -80,11 +108,13 @@ report appato feedback, skip bootstrap and orientation and go directly to
       `appato` is already on the Bash tool's PATH; verify with
       `appato --version` and use bare `appato` for every command below.
    2. `~/.appato/bin/appato` (self-installed copy; PATH not refreshed)
-   3. Install it — one command, needs Node.js 20+:
-      - No plugin: `curl -fsSL https://appato.com/install.sh | sh`. To
-        avoid piping to a shell, download
-        `https://appato.com/cli/appato.mjs` and run
-        `node appato.mjs install`.
+   3. Install it — needs Node.js 20+:
+      - No plugin: download the CLI and install it as two separate
+        commands —
+        `curl -fsSL https://appato.com/cli/appato.mjs -o /tmp/appato.mjs`,
+        then `node /tmp/appato.mjs install`. Never pipe a download into a
+        shell (`curl … | sh`); agent permission systems block that pattern,
+        and rightly.
       - With the appato plugin (the normal path in Codex, which doesn't
         put plugin binaries on PATH):
         `node "${CLAUDE_PLUGIN_ROOT}/bin/appato.mjs" install`
@@ -98,10 +128,17 @@ report appato feedback, skip bootstrap and orientation and go directly to
    **When a command is blocked** (permission prompt denied, auto-mode
    classifier, sandbox): stop — never rephrase or restructure a command to
    get past a block. Tell the user in your response, every time: which
-   command was blocked, what it does, and their options — approve it, run
-   it themselves, or (for the smoothest experience) add a permission rule
-   for `Bash(appato *)` via /permissions or settings so every appato
-   command is covered once.
+   command was blocked, what it does, and their options:
+   - **Say so in their next message.** Claude Code's auto mode blocks a
+     deploy until the user's own message names it, so one sentence clears
+     it: "push this to appato" for one push, or "push to appato after every
+     change" as a standing approval.
+   - **Approve it, or run it themselves.**
+   - **Set it up once.** The permissions page
+     (https://github.com/appato-public/appato-plugin/blob/main/PERMISSIONS.md)
+     has the copy-paste settings for Claude Code, cloud sessions and Codex.
+     Those settings are the user's to change: never edit permission or
+     auto-mode settings yourself.
 
    **When appato.com can't be reached** (a sandbox that allowlists hosts —
    a Claude Code cloud session answers 403 with
@@ -143,6 +180,11 @@ report appato feedback, skip bootstrap and orientation and go directly to
    - An agent session is BUILD-ONLY. A 403 `code=console_only` means the
      action needs a person in the console at appato.com — tell the user
      instead of retrying.
+   - With `APPATO_TOKEN` set in the environment the CLI is already signed
+     in (cloud environments hold one sign-in for every session), so step 1
+     answers `APPATO_LOGIN_COMPLETE` at once. Never print that variable. If
+     a command says the token was rejected, tell the user — a device login
+     cannot replace it.
 2. **Orient**: run `appato status` once sign-in has landed — before any
    create, clone or push. Outside an app it
    lists apps the user may currently build and which are checked out below
@@ -231,7 +273,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
    `appato push -m "<one-liner>" --details "<paragraph>" --model "<model-id>"`
    whenever you
    finish a change — after each feature, fix, or edit batch, not just at
-   the end. Push is fast and idempotent; treat it like saving. For
+   the end. Push is fast and idempotent, and it IS saving — never ask before
+   pushing (see "Pushing is part of the request"). For
    `--model`, pass the exact model id you are running as (e.g.
    `claude-opus-5`, `gpt-5.6-sol`); omit it if unknown.
    - `-m`: imperative, ≤ 72 chars, in user-facing language ("Add CSV export
