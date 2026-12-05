@@ -106,9 +106,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
 "Reporting platform bugs." Do not probe guessed CLI subcommands.
 
 1. **Bootstrap** — find a working `appato`, in this order:
-   1. `command -v appato` — with the appato plugin in Claude Code,
-      `appato` is already on the Bash tool's PATH; verify with
-      `appato --version` and use bare `appato` for every command below.
+   1. `command -v appato` — verify with `appato --version` and use bare
+      `appato` for every command below.
    2. `~/.appato/bin/appato` (self-installed copy; PATH not refreshed)
    3. Install it — needs Node.js 20+:
       - No plugin: download the CLI and install it as two separate
@@ -118,9 +117,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
         against `https://appato.com/cli/appato.mjs.sha256` before
         installing it. Never pipe a download into a shell (`curl … | sh`);
         agent permission systems block that pattern, and rightly.
-      - With the appato plugin (the normal path in Codex, which doesn't
-        put plugin binaries on PATH):
-        `node "${CLAUDE_PLUGIN_ROOT}/bin/appato.mjs" install`
+      - With the appato plugin (Claude Code or Codex — it carries a copy
+        of the CLI):
+        `node "${CLAUDE_PLUGIN_ROOT}/scripts/appato.mjs" install`
 
       Either way, then use `~/.appato/bin/appato`. Note for Codex: this
       writes to ~/.appato (outside the workspace) and fetches from the
@@ -353,15 +352,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
    leaving the user unsure whether the live app matches what you built. If
    you changed files but cannot push (not logged in, CLI missing), say so
    and tell the user what's needed.
-10. **If appato says a newer version or build is available:** when bare
-    `appato` comes from the appato plugin (Claude Code), the plugin updates
-    itself within a session or two — do NOT run `appato upgrade` (it writes
-    `~/.appato/bin` and cannot replace the plugin's copy); just tell the user
-    they can run `/plugin marketplace update appato` then `/reload-plugins`
-    to get it now. If the CLI refuses to run as too old, run `appato upgrade`
-    and use `~/.appato/bin/appato` for the rest of the session. For a
-    self-installed copy (Codex, `~/.appato/bin`), run `appato upgrade`, then
-    retry.
+10. **If appato says a newer version or build is available** — or refuses to
+    run as too old — run `appato upgrade`, then retry the command. If bare
+    `appato` isn't on PATH, use `~/.appato/bin/appato`.
 
 ## Reporting platform bugs
 

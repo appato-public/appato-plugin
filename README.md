@@ -6,8 +6,9 @@ sign-in.
 
 **No plugin is required.** Any agent that can run a shell can read
 https://appato.com/llms.txt, install the CLI and ship an app. The plugin is
-a faster lane: it puts `appato` on the agent's PATH, loads the guide as a
-skill, and resumes the agent the moment the user approves sign-in.
+a faster lane: it loads the guide as a skill, carries a copy of the CLI the
+skill can install from without curl, and resumes the agent the moment the
+user approves sign-in.
 
 ## Install
 
@@ -59,13 +60,14 @@ appato.com
   conventions; every other topic is read on demand with
   `appato guide <topic>`, which the CLI prints offline.
 - `skills/appato-webhooks/SKILL.md` — the webhooks topic as its own skill.
-- `bin/appato` + `bin/appato.mjs` — the CLI. Claude Code (>=2.1.91) puts
-  plugin `bin/` on the Bash tool's PATH, so `appato` is a bare command with
-  no install step; the `.mjs` is generated from `cli/src/` by `npm run
-  build:cli` (untracked here; deploy regenerates it before publishing).
-  In Codex (no PATH mechanism) the skill installs it to `~/.appato/bin` via
-  `node bin/appato.mjs install`. Credentials/state always live in
-  `~/.appato/` — never in the plugin dir, which changes on every update.
+- `scripts/appato.mjs` — a copy of the CLI, generated from `cli/src/` by
+  `npm run build:cli` (untracked here; deploy regenerates it before
+  publishing). Nothing puts it on PATH: the sign-in monitor runs it by path,
+  and the skill installs from it (`node scripts/appato.mjs install` →
+  `~/.appato/bin`) when `appato` isn't already on PATH. It is not in `bin/`
+  because claude.ai refuses a plugin with a top-level `bin/` folder.
+  Credentials/state always live in `~/.appato/` — never in the plugin dir,
+  which changes on every update.
 - `PERMISSIONS.md` — the person's page: how to let an agent run `appato`
   without prompts (see "Fewer permission prompts" below)
 - `.claude-plugin/plugin.json` — Claude Code plugin manifest
