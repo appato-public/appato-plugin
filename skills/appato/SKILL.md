@@ -109,41 +109,42 @@ report appato feedback, skip bootstrap and orientation and go directly to
    `appato.com` and `*.appato.app` in that environment's network settings.
    Never look for a mirror or another route.
 
-   **Logging in**: if any command says the user isn't logged in, take the
-   best of these that works — approval order never matters, because any
-   later appato command completes a pending login itself. Sign-in never
-   blocks building: everything before `appato create` needs no account, so
-   share the approval URL and keep writing the app while the user approves.
-   1. **In Claude Code with the appato plugin:** run
-      `appato login --no-wait` — it prints an approval URL and exits
-      immediately. Share the URL, then **keep
-      working**: scaffold the app directory, write code, do anything that
-      doesn't need the network. Do NOT end the turn just to wait. The
-      plugin's `appato-login` monitor interjects `APPATO_LOGIN_COMPLETE` the
-      moment the user approves; resume the appato commands then. If you run
-      out of offline work and it still hasn't arrived, end the turn saying
-      you'll continue once they approve — doing the work first is the win,
-      and the interjection never comes if they haven't approved yet.
-   2. **In Claude Code without the plugin, or without monitors** — monitors
-      come with the plugin and need an interactive CLI
-      session, so they're absent on Amazon Bedrock, Google Cloud Agent
-      Platform and Microsoft Foundry, in non-interactive runs, and when
-      `DISABLE_TELEMETRY` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is
-      set. Run the blocking `appato login` (no `--no-wait`) as a background
-      command, read its output and share the approval URL it prints — no
-      browser opens on a headless box, so nobody sees that URL unless you
-      relay it. Claude Code re-invokes you when the command exits. Still
-      nothing for the user to type. Keep building while it waits.
-   3. **In Codex or any other agent, or when the permission system blocks
-      the above:** run
-      `appato login --no-wait`, share the URL, keep building, and continue
-      with appato commands once the user
-      confirms they approved. Codex has no monitors and does not re-invoke
-      you when a background command exits, so never block a shell call
-      waiting on approval. A blocked command is correct behavior, not an
-      error to work around: give the user `appato login` (with its full
-      path if not on their shell PATH) to run in their own terminal.
-2. **Orient**: run `appato status` before anything else. Outside an app it
+   **Logging in** — one recipe, every harness. Sign-in never blocks
+   building, and approval order never matters: any appato command completes
+   a pending login itself.
+   1. **Start it**: `appato login --no-wait`. `APPATO_LOGIN_COMPLETE` means
+      the machine is already signed in — carry on. `APPATO_LOGIN_PENDING`
+      means it's waiting: give the user the `url` and the `code`, and say the
+      approval page shows the same code. No browser opens on a headless box,
+      so nobody sees that link unless you relay it.
+   2. **Keep building without the platform.** Pick the slug, write
+      `./<slug>/appato.json` (title, description) and the app's code;
+      `appato sdk` and `appato types` work offline. Do NOT end the turn just
+      to wait — doing the work first is the win.
+   3. **When you need the platform** (`status`, `create`, `push`): run
+      `appato login --wait`. It returns the moment the user approves. Exit
+      code 2 with `APPATO_LOGIN_PENDING` means still waiting — run it again.
+      After two rounds, end the turn: say the app is built and ready to ship,
+      and repeat the link and code.
+   4. Then, in order: `appato status` to orient, `appato create` (it adopts
+      the folder you built, taking its title/description), `appato push
+      -m "..."`.
+
+   Notes:
+   - In Claude Code you may instead run `appato login --wait 1500` as a
+     background command — you are re-invoked when it exits — and with the
+     appato plugin installed its `appato-login` monitor also interjects
+     `APPATO_LOGIN_COMPLETE` mid-turn, so sign-in can resume you with
+     nothing typed.
+   - If the user belongs to several workspaces, the CLI lists them and
+     refuses to guess (`code=org_required`). Ask the user which one, or infer
+     it from the task, and pass `--org <slug>`; for a project that always
+     builds in one workspace, `APPATO_ORG=<slug>` settles it.
+   - An agent session is BUILD-ONLY. A 403 `code=console_only` means the
+     action needs a person in the console at appato.com — tell the user
+     instead of retrying.
+2. **Orient**: run `appato status` once sign-in has landed — before any
+   create, clone or push. Outside an app it
    lists apps the user may currently build and which are checked out below
    the current directory. `--all` is the member-safe app directory: use it
    to avoid duplicates or find an app whose use/build access the user should
@@ -171,9 +172,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
    `appato create <slug> --title "PTO Tracker" --description "..."
    --emoji "🌴" --label "PTO"`.
    This creates the `./<slug>/` directory itself — cd in afterward. If you
-   wrote the app before sign-in finished, run `create` from inside your
-   directory instead — it must be named after the slug and hold no
-   `appato.json` yet — and the CLI uses it in place. If the
+   wrote the app before sign-in finished, run the same `create` from that
+   directory (or its parent): it must be named after the slug, and the CLI
+   adopts it in place — taking the `title`/`description` from its
+   `appato.json`, so the flags are optional then. If the
    slug is taken, the error lists similar existing apps — pick a more
    specific slug informed by that list (e.g. `eng-pto-tracker`), never a
    numbered suffix. If it's unclear whether a similar app already covers
@@ -391,7 +393,7 @@ below explains what the important results mean.
 | `APPATO_KV_DELETED` | `app` `scope` `key` `existed` |
 | `APPATO_KV_SET` | `app` `scope` `key` |
 | `APPATO_LOGIN_COMPLETE` | `user` `orgs` |
-| `APPATO_LOGIN_PENDING` | `url` `expires_at` |
+| `APPATO_LOGIN_PENDING` | `url` `code` `expires_at` |
 | `APPATO_LOGS` | `app` `deployed_version` `window_since` `entries` `errors` `error_groups` `stale_errors` `dropped` `client_dropped` `truncated` |
 | `APPATO_LOGS_CONSOLE` | `app` `window_since` `entries` |
 | `APPATO_PAUSED` | `app` |
@@ -501,12 +503,17 @@ below explains what the important results mean.
   version this checkout started from, so this push would have erased it
   (`base=unknown` means the checkout has no record and matches no pushed
   version). Run `appato sync`, re-read, push again.
-- `APPATO_LOGIN_PENDING url=<url> expires_at=<ms-epoch>` — printed by
-  `login --no-wait`: share `url` with the user; after they approve, any
-  appato command completes the login.
-- `APPATO_LOGIN_COMPLETE user=<json-string> orgs=<json-string>` — arrives
-  from the appato plugin's login monitor the moment the user approves; the
-  CLI is now authenticated as `user`, so resume whatever was waiting on it.
+- `APPATO_LOGIN_PENDING url=<url> code=<approval-code> expires_at=<ms-epoch>`
+  — sign-in is started and waiting on the user: give them `url` AND `code`
+  (the approval page shows the same code). Printed by `login --no-wait`, and
+  by `login --wait` when its round ends without approval (exit 2) — run
+  `appato login --wait` again, or let any appato command complete the login
+  after they approve.
+- `APPATO_LOGIN_COMPLETE user=<json-string> orgs=<json-string>` — the CLI is
+  authenticated as `user`, so resume whatever was waiting on it. Printed when
+  a login lands or when one was already in place (`login --wait` /
+  `--no-wait` answer with it immediately), and interjected by the appato
+  plugin's login monitor the moment the user approves.
 - `APPATO_INSTALLED version=<semver> path=<json-string>` — CLI installed
   at `path`; use it for subsequent commands.
 - `APPATO_CRONS app=<org>/<slug> count=<n> suspended=<true|false>` followed
