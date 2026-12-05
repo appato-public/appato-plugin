@@ -34,8 +34,11 @@ works — including a subdir of an existing project).
 
 The platform is the source of truth: every push is an immutable version, so
 local directories are disposable working copies. `appato clone` re-creates
-an app the caller may build; `appato sync` updates a copy to the latest
-version.
+an app the caller may build; `appato sync` merges the latest version into a
+copy. Several sessions (and several people) can work on one app at once:
+each push names the version it started from and is refused — before
+uploading anything — if that is no longer the latest, and sync folds what
+landed into local work instead of discarding either side.
 
 The CLI anchors itself: inside an app (any depth), commands act on that app;
 outside, `appato status` lists apps the caller may build and which are checked
@@ -152,9 +155,15 @@ report appato feedback, skip bootstrap and orientation and go directly to
    access in the console first. If it is checked out, **run
    `appato sync` inside it before editing** so you work on the latest
    version — others (or the user's other machines) may have pushed since.
-   If sync reports `APPATO_SYNC_BLOCKED`, the local copy has unpushed
-   changes: push them first, or `appato sync --force` to discard them
-   (ask the user before discarding work you didn't make).
+   Sync MERGES: incoming changes are applied, unpushed local ones are kept,
+   and nothing is discarded. `APPATO_SYNC_MERGED` means both sides moved —
+   re-read the files it updated before editing further, because your plan
+   may now be stale. `APPATO_SYNC_CONFLICT` (exit 2) means one or more
+   things changed on both sides: for each key, read their copy at
+   `.appato/merge/theirs/<path>` (or the printed values for an
+   `appato.json#` key), fold it into your file, and push. Only reach for
+   `appato sync --force` (discard local work) or `appato push --force`
+   (discard theirs) if the user asks for exactly that.
 4. **New app**: derive a short kebab-case slug from the app's purpose (e.g.
    "PTO tracker" → `pto-tracker`); lowercase letters/digits/single hyphens
    only. Check the `status` list first so the name is
@@ -235,6 +244,12 @@ report appato feedback, skip bootstrap and orientation and go directly to
      the workspace listing stays truthful (the next push syncs them).
      Maintain a `README.md` in the app directory describing how to use the
      app — the platform displays it on the app's page.
+   - **`APPATO_PUSH_BEHIND` means someone else pushed first** and nothing
+     was uploaded: a version landed after the one this checkout started
+     from, and the lines above name it. Run `appato sync`, re-read the
+     files it merged (your change may now belong somewhere else), then push
+     again. Never reach for `appato push --force` to get past this unless
+     the user has said to overwrite the other work.
 7. **If push reports a deploy error**, read the error, fix the code, and
    push again. The previous working version keeps serving until a push
    succeeds. If the user wants a previous version back (`appato history`
@@ -380,13 +395,15 @@ below explains what the important results mean.
 | `APPATO_LOGS` | `app` `deployed_version` `window_since` `entries` `errors` `error_groups` `stale_errors` `dropped` `client_dropped` `truncated` |
 | `APPATO_LOGS_CONSOLE` | `app` `window_since` `entries` |
 | `APPATO_PAUSED` | `app` |
+| `APPATO_PUSH_BEHIND` | `app` `base` `latest` |
 | `APPATO_RESTORED` | `app` `url` |
 | `APPATO_RESUMED` | `app` `url` |
 | `APPATO_ROLLED_BACK` | `app` `version` `restored` `url` |
 | `APPATO_SHOW` | `app` `version` `files` |
 | `APPATO_SQL` | `app` `rows` `rows_read` `rows_written` `truncated` `write` |
 | `APPATO_STATUS` | `app` `deployed_version` `deployed_at` `dirty` `state` `status` `deletes_at` `held` `sha` `url` |
-| `APPATO_SYNC_BLOCKED` | `app` `latest_version` `local_sha` |
+| `APPATO_SYNC_CONFLICT` | `app` `version` `conflicts` |
+| `APPATO_SYNC_MERGED` | `app` `version` `files` `kept` `sha` |
 | `APPATO_SYNCED` | `app` `version` `changed` `files` `sha` |
 | `APPATO_TABLE` | `name` `rows` `cols` |
 | `APPATO_TRASHED` | `app` `deletes_at` |
@@ -420,9 +437,11 @@ below explains what the important results mean.
   version — run `appato sync` before any further edits.
 - `APPATO_STATUS app=<org>/<slug> deployed_version=<n|none>
   deployed_at=<ms-epoch|never> dirty=<true|false>
-  state=<in_sync|behind|modified> status=<active|paused|trashed>
+  state=<in_sync|behind|modified|diverged> status=<active|paused|trashed>
   held=<true|false> sha=<12-hex> url=<url>` — `behind` means run
-  `appato sync`; `modified` means unpushed local changes — push.
+  `appato sync`; `modified` means unpushed local changes — push;
+  `diverged` means both: local changes AND newer versions on the server, so
+  sync first (it merges and keeps your changes), then push.
   `status=paused` means the app is offline (maintenance): every mutation —
   push, data write, file write, schedule run — is refused with 409. Resume
   it with `appato resume` (or tell the user to resume it from the app's page
@@ -462,10 +481,26 @@ below explains what the important results mean.
   machine line, so the output stays the pure file. There is deliberately no
   `appato diff` — compose a diff from two `show`/`clone` outputs.
 - `APPATO_SYNCED app=<org>/<slug> version=<n> changed=<true|false>
-  [files=<n>] sha=<12-hex>` — local copy now matches version `n`. If
-  `changed=true`, re-read files before editing.
-- `APPATO_SYNC_BLOCKED app=<org>/<slug> latest_version=<n>
-  local_sha=<12-hex>` — sync refused: local has unpushed changes.
+  [files=<n>] sha=<12-hex>` — the merge needed no decisions: local now
+  matches version `n`, or holds only its own unpushed changes on top of it.
+  If `changed=true`, re-read files before editing.
+- `APPATO_SYNC_MERGED app=<org>/<slug> version=<n> files=<n> kept=<n>
+  sha=<12-hex>` — version `n` was merged INTO local work: `files` came in
+  from the server, `kept` local changes were left alone, nothing was
+  discarded. Re-read what came in before editing further, then push.
+- `APPATO_SYNC_CONFLICT app=<org>/<slug> version=<n>
+  conflicts=<json-string>` (exit 2) — comma-separated keys that changed on
+  BOTH sides: a path (their copy is at `.appato/merge/theirs/<path>`, the
+  common ancestor at `.appato/merge/base/<path>`) or `appato.json#crons` /
+  `appato.json#public` (both values are printed). Your files are untouched.
+  Fold each other-side change in, then push; a push is refused until every
+  conflicted key has been edited. The same line comes from `push` when a
+  conflict is still open.
+- `APPATO_PUSH_BEHIND app=<org>/<slug> base=<n|unknown> latest=<n>`
+  (exit 2) — nothing was uploaded: version `latest` landed after `base`, the
+  version this checkout started from, so this push would have erased it
+  (`base=unknown` means the checkout has no record and matches no pushed
+  version). Run `appato sync`, re-read, push again.
 - `APPATO_LOGIN_PENDING url=<url> expires_at=<ms-epoch>` — printed by
   `login --no-wait`: share `url` with the user; after they approve, any
   appato command completes the login.
