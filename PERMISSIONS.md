@@ -97,30 +97,34 @@ a project thread ignores permission rules in a repository. What reaches them:
 
 ### One sign-in for every cloud session
 
-The CLI uses `APPATO_TOKEN` from the environment ahead of
-`~/.appato/credentials.json`. A cloud session starts on a fresh machine, so
-without it every session has to sign in again.
+A cloud session starts on a fresh machine with no `~/.appato`, so without
+this every session has to sign in again.
 
-The safe form keeps the token out of the session entirely:
+The safe form keeps the sign-in out of the session entirely:
 
-1. Sign in on your own machine with `appato login`. The token is the `bearer`
-   value in `~/.appato/credentials.json`.
-2. In the cloud environment, add a **network secret** for host `appato.com`
-   with header `Authorization` and prefix `Bearer`, and paste the token as its
-   value.
-3. Add the environment variable `APPATO_TOKEN=proxy`. The value is a
-   placeholder that only tells the CLI it is signed in; the environment's proxy
-   replaces the header with the real token after the request leaves the
-   session, so no agent can read it.
+1. In the console, open **Account** (`https://appato.com/settings`). Under
+   **Agent sessions**, use **Save a sign-in for a cloud environment**, name it,
+   and copy the value. It is shown once.
+2. In the cloud environment, add a **network secret** for `appato.com` and
+   `*.appato.app` with header `Authorization` and prefix `Bearer`, and paste
+   the value.
 
-The token is a build-only agent session. It can create, push and inspect apps
-as you, and it cannot reach billing, members or workspace settings. It expires
-after 30 days without use, and after 90 days whatever happens, so replace the
-network secret's value at least that often. `appato logout` on the machine
-that signed in ends it for the cloud environment too, and so does revoking it
-under agent sessions on your Account page in the console. Treat it like a
-password, and never put it in a plain environment variable, a repository, or
-a project's files or memory.
+That is all: the environment's proxy attaches the header after a request
+leaves the session, so no agent can read it, and the CLI notices on its own
+(`appato whoami` reports `source=environment`). No environment variable is
+needed.
+
+Where there is no network secret (Codex, CI, a dev container), set the same
+value as the `APPATO_TOKEN` environment variable instead, in the host's secret
+store if it has one. The CLI uses it ahead of `~/.appato/credentials.json`.
+
+A saved sign-in is a build-only agent session. It can create, push and inspect
+apps as you, and it cannot reach billing, members or workspace settings. It
+stays valid while it is used and ends after 30 days without use; there is no
+fixed end date to plan around. Revoke it any time under agent sessions on your
+Account page. Only add it to an environment that is yours alone, because every
+session there acts as you. Treat it like a password, and never put it in a
+repository or in a project's files or memory.
 
 ## Codex
 

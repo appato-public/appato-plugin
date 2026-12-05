@@ -185,11 +185,26 @@ report appato feedback, skip bootstrap and orientation and go directly to
    - An agent session is BUILD-ONLY. A 403 `code=console_only` means the
      action needs a person in the console at appato.com — tell the user
      instead of retrying.
-   - With `APPATO_TOKEN` set in the environment the CLI is already signed
-     in (cloud environments hold one sign-in for every session), so step 1
-     answers `APPATO_LOGIN_COMPLETE` at once. Never print that variable. If
-     a command says the token was rejected, tell the user — a device login
-     cannot replace it.
+   - A sign-in can also come from the environment itself — an
+     `APPATO_TOKEN` variable, or one a cloud environment attaches to requests
+     outside the session (cloud environments hold one sign-in for every
+     session). Step 1 then answers `APPATO_LOGIN_COMPLETE` at once and there
+     is nothing to approve; `appato whoami` says which
+     (`APPATO_WHOAMI … source=<login|APPATO_TOKEN|environment>`). Never print
+     that variable. If a command says such a sign-in was rejected, tell the
+     user — a device login cannot replace it.
+   - **Making it permanent in a cloud environment** — relay this to the user
+     when they are running you in one, so future sessions start signed in:
+     create a saved sign-in at `https://appato.com/settings`
+     (Account → Agent sessions → Save a sign-in). In **Claude Code cloud**,
+     edit the environment, open Network secrets, Add secret, allow
+     `appato.com` and `*.appato.app`, keep the `Authorization` header with
+     its `Bearer` prefix, and paste the value there — it never enters a
+     session. **Anywhere else** (Codex, CI, a dev container), set it as the
+     `APPATO_TOKEN` environment variable, in the host's secret store if it
+     has one. It acts as that person in every session of that environment,
+     so only their own. Never ask the user to paste that value into the
+     conversation, and never write it to a file or to project memory.
 2. **Orient**: run `appato status` once sign-in has landed — before any
    create, clone or push. Outside an app it
    lists apps the user may currently build and which are checked out below
