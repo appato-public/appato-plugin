@@ -1,12 +1,64 @@
 # appato agent plugin
 
-The distributable bundle installed into users' coding agents:
+[appato](https://appato.com) hosts small web apps for a company. A coding
+agent writes the app and the `appato` CLI deploys it behind the company's
+sign-in.
+
+**No plugin is required.** Any agent that can run a shell can read
+https://appato.com/llms.txt, install the CLI and ship an app. The plugin is
+a faster lane: it puts `appato` on the agent's PATH, loads the guide as a
+skill, and resumes the agent the moment the user approves sign-in.
+
+## Install
+
+Claude Code:
+
+```
+/plugin marketplace add https://appato.com/plugin/marketplace.json
+/plugin install appato@appato
+```
+
+Codex:
+
+```
+codex plugin marketplace add https://github.com/appato-public/appato-plugin.git
+codex plugin add appato@appato
+```
+
+Claude cloud sessions and Projects load only the plugins on your claude.ai
+account, not the ones installed on your computer:
+
+1. Open https://claude.ai/customize/plugins and choose **Add > Add
+   marketplace**.
+2. Enter `appato-public/appato-plugin`, then add the `appato` plugin.
+3. Start a new session.
+
+Other agents that load [Agent Skills](https://agentskills.io): the skills
+are published at https://appato.com/.well-known/agent-skills/index.json, so
+a skills installer that supports discovery can add them from the site, for
+example `npx skills add https://appato.com`.
+
+## When appato.com is blocked
+
+A sandbox that allowlists hosts cannot reach appato until you allow it. A
+Claude cloud session answers 403 with `x-deny-reason: host_not_allowed`. In
+that environment's settings set **Network access** to **Limited** and add
+these two lines under **Allowed domains**:
+
+```
+appato.com
+*.appato.app
+```
+
+## What is in the bundle
 
 - `skills/appato/SKILL.md` — the workflow (open agent-skills standard; loaded
   by both Claude Code and Codex). Everything below its frontmatter is
   generated from `docs/agent/` (the one source, also published on the website)
-  by `npm run build:agent-docs`, including the machine-contract reference
-  derived from `cli/src/machine.mjs`.
+  by `npm run build:agent-docs`. It carries the guide and the app
+  conventions; every other topic is read on demand with
+  `appato guide <topic>`, which the CLI prints offline.
+- `skills/appato-webhooks/SKILL.md` — the webhooks topic as its own skill.
 - `bin/appato` + `bin/appato.mjs` — the CLI. Claude Code (>=2.1.91) puts
   plugin `bin/` on the Bash tool's PATH, so `appato` is a bare command with
   no install step; the `.mjs` is generated from `cli/src/` by `npm run
@@ -50,20 +102,6 @@ https://github.com/appato-public/appato-plugin — the repo agents clone.
 Claude Code discovers it via the catalog the platform worker serves at
 `/plugin/marketplace.json` (see `src/plugin-catalog.ts`); Codex clones the
 repo directly as a git marketplace.
-
-Install (Claude Code):
-
-```
-/plugin marketplace add https://appato.com/plugin/marketplace.json
-/plugin install appato@appato
-```
-
-Install (Codex):
-
-```
-codex plugin marketplace add https://github.com/appato-public/appato-plugin.git
-codex plugin add appato@appato
-```
 
 ## Fewer permission prompts
 
