@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "80055d002dc4";
+const BUILD = "2ca3fbaf13d9";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2897,6 +2897,24 @@ function printBuild(build) {
   console.log(`  Built in ${seconds(build.phases?.total ?? 0)}${detail}`);
 }
 
+/** The deploy's TOP-LEVEL phases, in the order they happen
+ * (`deployTimingsSchema`). `buildStart`/`buildStore` sit inside `build` and
+ * are deliberately not printed: they explain a slow build to us, not to the
+ * person who pushed. */
+const DEPLOY_PHASES = ["lookup", "build", "bundle", "bookmark", "assets", "script", "finish"];
+
+/** A phase under this explains nothing and only makes the line longer. */
+const PHASE_FLOOR_MS = 100;
+
+/** Where the push's wall clock actually went — one line, the total first. */
+function printTimings(timings) {
+  const parts = DEPLOY_PHASES.filter(
+    (phase) => typeof timings[phase] === "number" && timings[phase] >= PHASE_FLOOR_MS,
+  ).map((phase) => `${phase} ${seconds(timings[phase])}`);
+  const detail = parts.length ? ` (${parts.join(", ")})` : "";
+  console.log(`  Deployed in ${seconds(timings.total ?? 0)}${detail}`);
+}
+
 /** How many advisory warnings a build reported — the machine-line count. */
 function warningCount(diagnostics) {
   return (diagnostics ?? []).filter((d) => d.severity === "warning").length;
@@ -3129,6 +3147,9 @@ async function push(args = []) {
     printBuild(body.build);
     printDiagnostics(body.diagnostics, body.truncated);
   }
+  // Both pipelines report where the deploy's own time went (diagnostics, not
+  // billing): a push that takes eight seconds should say what it waited on.
+  if (body.timings) printTimings(body.timings);
   // Vendored SERVER npm dependencies ride the script upload on EVERY deploy
   // (client ones are assets and negotiate like any other), so the total —
   // both halves, one number — is printed whenever there is one: bloat has to
