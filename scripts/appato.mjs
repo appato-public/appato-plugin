@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "508084a56feb";
+const BUILD = "392b055a10b1";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2875,6 +2875,27 @@ async function rollback(args = []) {
 
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Blob PUTs in flight at once (docs/SYNC.md S16). Measured: one costs ~1.8 s,
+ * nearly all of it fixed server time rather than bytes, so 200 new files sent
+ * one after another took six minutes — overlapping them is the whole win. */
+const BLOB_UPLOADS_IN_FLIGHT = 8;
+
+/**
+ * Upload `paths` of `binary` as raw blob PUTs, a bounded number at a time,
+ * saying first how much is going up — on stderr, so a push's stdout is what it
+ * always was. The first refusal stops new uploads and is thrown, naming its
+ * file, once the ones already in flight have settled; the caller pushes only
+ * after every upload succeeded.
+ */
+async function uploadBlobs(org, app, binary, paths) {
+  if (paths.length === 0) return;
+  const bytes = paths.reduce((n, path) => n + binary[path].length, 0);
+  console.error(
+    `uploading ${paths.length} file${paths.length === 1 ? "" : "s"} (${formatBytes(bytes)})…`,
+  );
+  await eachBounded(paths, BLOB_UPLOADS_IN_FLIGHT, (path) => putBlob(org, app, path, binary[path]));
+}
+
 /** How many diagnostics of one phase are printed before the rest are counted.
  * The first few name the problem; a wall of them hides it. */
 const DIAGNOSTICS_SHOWN = 10;
@@ -3120,9 +3141,12 @@ async function push(args = [], options = {}) {
   // S16), and only the ones the server doesn't already resolve: an
   // unchanged image uploads once, ever. The push then carries references.
   const known = new Set(Object.values(man?.files ?? {}));
-  for (const [path, bytes] of Object.entries(binary)) {
-    if (!known.has(binHashes[path])) await putBlob(org, app, path, bytes);
-  }
+  await uploadBlobs(
+    org,
+    app,
+    binary,
+    Object.keys(binary).filter((path) => !known.has(binHashes[path])),
+  );
   let res = await pushRequest(
     org,
     app,
@@ -3137,7 +3161,7 @@ async function push(args = [], options = {}) {
   if (res.status === 409 && body.code === "missing_blob") {
     // The base manifest told us a blob existed but the push disagreed —
     // upload everything we have and say the whole thing.
-    for (const [path, bytes] of Object.entries(binary)) await putBlob(org, app, path, bytes);
+    await uploadBlobs(org, app, binary, Object.keys(binary));
     res = await pushRequest(org, app, files, binHashes, null, meta);
     body = await res.json();
   }
@@ -6273,7 +6297,15 @@ async function putBlob(org, app, path, bytes) {
     body: bytes,
   });
   const body = /** @type {any} */ (await res.json().catch(() => ({})));
-  if (!res.ok) throw apiResponseError(body, `could not upload ${path} (${res.status})`);
+  if (!res.ok) {
+    // The server's refusal says why and not which file — and uploads run
+    // side by side (S16), so the file has to be named here.
+    const named =
+      typeof body.error === "string" && body.error
+        ? { ...body, error: `${path}: ${body.error}` }
+        : body;
+    throw apiResponseError(named, `could not upload ${path} (${res.status})`);
+  }
   return body.sha256;
 }
 
@@ -6327,6 +6359,60 @@ function parseSince(raw) {
   }
   if (/^\d+$/.test(raw)) return Number(raw);
   throw new Error(`--since expects a duration like 30m, 2h, 7d, or an ms epoch (got "${raw}")`);
+}
+
+/**
+ * Run `task` over `items`, in order, with at most `limit` in flight — and, when
+ * `weigh` is given, at most `maxWeight` of their summed weight, except that an
+ * item heavier than that runs alone. On the first failure nothing new starts;
+ * the ones running settle, then that first error is thrown. Nothing it started
+ * outlives it.
+ * @template T
+ * @param {readonly T[]} items
+ * @param {number} limit
+ * @param {(item: T) => Promise<unknown>} task
+ * @param {(item: T) => number} [weigh]
+ * @param {number} [maxWeight]
+ * @returns {Promise<void>}
+ */
+// Same contract as src/deploy.ts eachBounded() (the deploy's asset hand-off).
+// (Deliberately duplicated — the CLI stays a single dependency-free file.)
+// @twin each-bounded
+async function eachBounded(
+  items,
+  limit,
+  task,
+  weigh = () => 0,
+  maxWeight = Number.POSITIVE_INFINITY,
+) {
+  const running = new Set();
+  const failures = [];
+  let weight = 0;
+  for (const item of items) {
+    const w = weigh(item);
+    while (
+      running.size > 0 &&
+      failures.length === 0 &&
+      (running.size >= limit || weight + w > maxWeight)
+    ) {
+      await Promise.race(running);
+    }
+    if (failures.length > 0) break;
+    weight += w;
+    const run = task(item).then(
+      () => undefined,
+      (err) => {
+        failures.push(err);
+      },
+    );
+    running.add(run);
+    void run.then(() => {
+      running.delete(run);
+      weight -= w;
+    });
+  }
+  await Promise.all(running);
+  if (failures.length > 0) throw failures[0];
 }
 
 /** Resolve after `ms` — the one timer helper (device-login poll, order wait). */
