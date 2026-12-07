@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "c52b18e25473";
+const BUILD = "8bd5b0e74c8f";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -1791,6 +1791,14 @@ function rawApiFetch(cred, path, options = {}) {
   // Best-effort client telemetry (agent/OS/plan self-description) on every
   // request — never collides with caller headers, so set unconditionally.
   for (const [k, v] of Object.entries(clientHeaders())) headers.set(k, v);
+  // The platform operator's switch for the temporary migration path
+  // (docs/SECURITY.md AG10): every request asks for platform mode, which the
+  // server grants only to a platform admin while the deploy switch is on.
+  // Deliberately absent from --help and the agent guide; deleted with the
+  // classic pipeline.
+  if (process.env.APPATO_PLATFORM_MIGRATION === "1") {
+    headers.set("X-Appato-Platform-Migration", "1");
+  }
   return fetch(`${cred.host}${path}`, { ...options, headers });
 }
 
