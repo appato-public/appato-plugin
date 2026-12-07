@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "ba4d96bbd7f2";
+const BUILD = "c52b18e25473";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2897,17 +2897,28 @@ function printDiagnostics(diagnostics, truncated = 0, log = console.log) {
   if (truncated) log(`  …and ${truncated} the builder did not send`);
 }
 
-/** The one build line: what the container did, and how long each phase took. */
+/** Addresses named on the push line before the rest are only counted. */
+const ADDRESSES_SHOWN = 8;
+
+/** The build line — what the container did, and how long each phase took —
+ * then the scripts served by address, which the app's own HTML must name
+ * (docs/BUILD.md BLD28). */
 function printBuild(build) {
   if (build.reused) {
     console.log("  Reused the existing build");
-    return;
+  } else {
+    const phases = ["install", "client", "server", "types"]
+      .filter((phase) => typeof build.phases?.[phase] === "number")
+      .map((phase) => `${phase} ${seconds(build.phases[phase])}`);
+    const detail = phases.length ? ` (${phases.join(", ")})` : "";
+    console.log(`  Built in ${seconds(build.phases?.total ?? 0)}${detail}`);
   }
-  const phases = ["install", "client", "server", "types"]
-    .filter((phase) => typeof build.phases?.[phase] === "number")
-    .map((phase) => `${phase} ${seconds(build.phases[phase])}`);
-  const detail = phases.length ? ` (${phases.join(", ")})` : "";
-  console.log(`  Built in ${seconds(build.phases?.total ?? 0)}${detail}`);
+  const scripts = build.scripts ?? [];
+  if (scripts.length > 0) {
+    const more =
+      scripts.length > ADDRESSES_SHOWN ? `, …and ${scripts.length - ADDRESSES_SHOWN} more` : "";
+    console.log(`  Served by address: ${scripts.slice(0, ADDRESSES_SHOWN).join(", ")}${more}`);
+  }
 }
 
 /** The deploy's TOP-LEVEL phases, in the order they happen
