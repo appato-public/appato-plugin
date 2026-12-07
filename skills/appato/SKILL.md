@@ -29,8 +29,8 @@ identity.
 ## How apps live on disk
 
 Each app is one self-contained directory named after its slug (e.g.
-`pto-tracker/`), holding the app's files plus `appato.json` (identity +
-metadata). Apps never nest. Users typically keep app directories as siblings
+`pto-tracker/`), holding the app's files plus `appato.json` (identity, plus
+the schedules and public paths every version carries). Apps never nest. Users typically keep app directories as siblings
 in one place (suggest `~/appato/` when starting fresh, but any directory
 works — including a subdir of an existing project).
 
@@ -97,8 +97,9 @@ push, and do not wait to be told to.** What makes that safe:
 or widens access: `appato trash`, `appato delete`, `appato domain buy`,
 `appato push --force` or `appato sync --force` (each discards one side's
 work), any `appato data` / `appato files` command that changes or deletes
-stored data the user didn't ask you to change, and listing paths under
-`public` in `appato.json` when they didn't ask for a public app.
+stored data the user didn't ask you to change, and — when they didn't ask
+for a public app — listing paths under `public` in `appato.json` or running
+`appato access` to change who may open the app.
 
 ## Workflow
 
@@ -160,7 +161,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
       approval page shows the same code. No browser opens on a headless box,
       so nobody sees that link unless you relay it.
    2. **Keep building without the platform.** Pick the slug, write
-      `./<slug>/appato.json` (title, description) and the app's code;
+      `./<slug>/appato.json` (`{}` is enough; add `crons`/`public` if the
+      app needs them) and the app's code;
       `appato sdk` and `appato types` work offline. Do NOT end the turn just
       to wait — doing the work first is the win.
    3. **When you need the platform** (`status`, `create`, `push`): run
@@ -168,9 +170,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
       code 2 with `APPATO_LOGIN_PENDING` means still waiting — run it again.
       After two rounds, end the turn: say the app is built and ready to ship,
       and repeat the link and code.
-   4. Then, in order: `appato status` to orient, `appato create` (it adopts
-      the folder you built, taking its title/description), `appato push
-      -m "..."`.
+   4. Then, in order: `appato status` to orient, `appato create` with
+      `--title`/`--description` (it adopts the folder you built), `appato
+      push -m "..."`.
 
    Notes:
    - In Claude Code you may instead run `appato login --wait 1500` as a
@@ -236,8 +238,7 @@ report appato feedback, skip bootstrap and orientation and go directly to
    This creates the `./<slug>/` directory itself — cd in afterward. If you
    wrote the app before sign-in finished, run the same `create` from that
    directory (or its parent): it must be named after the slug, and the CLI
-   adopts it in place — taking the `title`/`description` from its
-   `appato.json`, so the flags are optional then. If the
+   adopts it in place. If the
    slug is taken, the error lists similar existing apps — pick a more
    specific slug informed by that list (e.g. `eng-pto-tracker`), never a
    numbered suffix. If it's unclear whether a similar app already covers
@@ -252,12 +253,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
    user's coworkers, who will discover the app with no other context.
    If a local checkout already exists but its server app does not yet, run
    the same `create` command from the checkout root or its parent. The CLI
-   adopts its entire `appato.json` in place, including when the checkout was
-   copied from another app; the successful create canonicalizes `org`, `app`,
-   `title`, and `description`, resets app-bound generated values, and preserves
-   unrelated custom fields. The initial
-   push then registers its declared `crons`; no prior server-side cron state
-   is implied.
+   adopts its `appato.json` in place, including when the checkout was copied
+   from another app: the successful create rewrites `org` and `app` and keeps
+   its `crons` and `public`. The initial push then registers its declared
+   `crons`; no prior server-side cron state is implied.
    **Always pass `--emoji` and `--label`** — they design the app's icon (no
    AI is involved; a good pick is on you):
    - `--emoji`: the single emoji that best captures the tool (`"🌴"`,
@@ -271,12 +270,11 @@ report appato feedback, skip bootstrap and orientation and go directly to
    Both are overridable later by anyone in the console's icon editor.
    The manifest, `appato.json`:
    - `org` and `app` are the app's identity — never change or delete them.
-   - `title` and `description` are yours to maintain: when the app's
-     purpose or scope changes, update them in `appato.json` like any other
-     file. Every push syncs them to the platform — but they can also be
-     edited in the console, so `appato sync` pulls title/description (and
-     crons) back down from the platform. Don't be surprised if `sync`
-     rewrites them; never edit `org`/`app`.
+   - No title, description or email: the CLI refuses any key besides
+     `org`, `app`, `crons` and `public`. The title and description are
+     platform settings — `appato describe` shows them and `appato describe
+     --title "..." --description "..."` changes them (no push needed; the
+     console edits the same values). Email is `appato email`.
    - `crons` (optional) declares the app's schedules — see the schedules
      topic (`appato guide schedules`). Every push syncs the whole array, so
      removing an entry removes the schedule.
@@ -284,9 +282,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
      `"public": ["/", "/pricing", "/assets/**", "/api/contact"]`. `*`
      matches ONE segment, `**` a whole subtree, `["/**"]` = the whole app —
      grammar and how to verify are in the public topic
-     (`appato guide public`). Absent = nothing is public. The workspace
-     admin must ALSO set the app's policy to Public in the console; push
-     prints whether the list is actually served.
+     (`appato guide public`). Absent = nothing is public. The app's access
+     must ALSO be Public (`appato access public`, which takes a workspace
+     admin's sign-in); push prints whether the list is actually served.
 5. **Write code** to the app conventions (`appato guide conventions`),
    then push and share the printed URL with the user. Each platform feature
    has its own topic — storage and realtime (`data`), uploads (`files`),
@@ -310,8 +308,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
      and changelog — write them as if the user's coworkers will read them,
      because they will.
    - **Keep metadata current**: if the app's purpose or scope materially
-     changed this turn, update `title`/`description` in `appato.json` so
-     the workspace listing stays truthful (the next push syncs them).
+     changed this turn, run `appato describe --title "..." --description
+     "..."` so the workspace listing stays truthful.
      Maintain a `README.md` in the app directory describing how to use the
      app — the platform displays it on the app's page.
    - **`APPATO_PUSH_BEHIND` means someone else pushed first** and nothing
