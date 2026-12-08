@@ -320,7 +320,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
      the user has said to overwrite the other work.
 7. **If push reports a deploy error**, read the error, fix the code, and
    push again. The previous working version keeps serving until a push
-   succeeds. If the user wants a previous version back (`appato history`
+   succeeds. A successful push can still carry warnings: when
+   `APPATO_DEPLOYED` says `warnings` above 0, read them (printed above it,
+   and again by `appato show <version>`), fix them and push again before
+   ending the turn (`appato guide conventions` has the rule). If the user wants a previous version back (`appato history`
    lists them), run `appato rollback <version>` — it restores that
    version's files as a new version (history is append-only; nothing is
    lost) — then `appato sync` to update the local copy. Rollback restores
@@ -422,17 +425,39 @@ from Workspace → Billing in the console.
 
 ## App conventions
 
-- The entrypoint must be `index.ts` (or `index.js`) exporting a fetch
-  handler. It does not have to render the UI: a static `index.html` can own
-  `/`, while the fetch handler owns API routes and server-side work.
+- **Where a file sits decides where it runs.**
+
+  ```
+  my-app/
+    appato.json    identity, schedules, public paths
+    package.json   the packages the app imports (only once it imports one)
+    index.ts       the server: export default { fetch }
+    shared/        code both halves import
+    client/        the browser half
+      index.html   a page, served at /
+      app.tsx      what the page loads
+    public/        files served exactly as they are
+  ```
+
+  `client/` is browser code, `shared/` is both, root `public/` is static
+  files, and everything else is server code. Server code cannot import a
+  `client/` file and browser code cannot import a server file — a push that
+  tries fails and names both files. What both halves need goes in `shared/`.
+  `shared/` code is checked as server code too, so a `document` or `window`
+  in it comes back as a warning.
+
+- **The server is `index.ts`** (or `.tsx`, `.js`, `.jsx`) at the app root,
+  exporting a fetch handler. It is optional: an app that is only pages has
+  none. Use it for API routes, scheduled jobs, webhooks, and HTML that
+  genuinely must be generated per request.
 
   ```ts
-  import { requireUser } from "./_appato.js";
+  import { requireUser } from "appato:server";
 
   export default {
     async fetch(request: Request): Promise<Response> {
       const user = requireUser(request); // verified { id, email, name, org, member }
-      return new Response(`Hello ${user.name}`);
+      return Response.json({ hello: user.name });
     },
   };
   ```
@@ -443,71 +468,103 @@ from Workspace → Billing in the console.
   anyone who is not a workspace member. Never trust anything the browser
   sends about who it is — identity comes only from these calls.
 
-- **npm packages: both halves, version written into the import.** There
-  is no package.json and no install step — you declare a package by writing
-  its version into the specifier, and `appato push` resolves and vendors it
-  into that version of the app:
+- **Pages live in `client/`.** Every `.html` file there is a page:
+  `client/index.html` is served at `/`, `client/report.html` at `/report`,
+  and a page takes its path before the fetch handler sees it. A page loads
+  its own code and styles by relative path, and the push builds them:
 
-  ```ts
-  import { z } from "npm:zod@4";          // pin the major, or the exact version
-  import { format } from "npm:date-fns@4.1.0/format";
+  ```html
+  <link rel="stylesheet" href="./app.css" />
+  <div id="root"></div>
+  <script type="module" src="./app.tsx"></script>
   ```
 
-  The same line works in a `client/` file: browser code gets its own copy,
-  built for browsers and served as a static file. Always pin (`npm:zod@4`,
-  not `npm:zod`) and keep the list short — server dependencies are uploaded
-  with the app on every deploy, and push prints the total so you can see it
-  grow. Anything that can't be vendored fails the push with an error naming
-  the package; packages that load files (wasm, css, json, data) at import or
-  at runtime aren't supported. `node:` builtins (`node:crypto`,
-  `node:buffer`, …) may be imported directly in SERVER code and work on a
+  TypeScript and JSX are compiled, imports are bundled, and the output is
+  served under hashed names the platform caches for a year — so never write
+  a URL to built code yourself, and never add a cache-busting query. Browser
+  code gets the SDK from `appato:client`:
+
+  ```ts
+  import { appato } from "appato:client";
+  ```
+
+  Import the app's own files by relative path with their real extension
+  (`import { fmt } from "./util.ts"`). Inside `client/`, `@/` is an alias for
+  the `client/` folder. A literal dynamic `import("./editor.ts")` becomes a
+  chunk of its own that downloads only when the line runs — use it to keep a
+  heavy optional library out of the first page load.
+
+- **HTML the server writes** still keeps its browser code in `client/`. A
+  script there that no page loads is built on its own and served at its own
+  address with a `.js` extension — `client/table.ts` at `/client/table.js` —
+  so the server can write `<script type="module" src="/client/table.js">`.
+  Link its stylesheet from `public/` yourself: a stylesheet such a script
+  imports is not added to your HTML, and the push warns about it.
+  In HTML the server writes, load the browser SDK as
+  `import { appato } from "/_appato/client.js"` — only code the platform
+  builds can use the `appato:` names. Prefer a page in `client/` whenever the
+  HTML does not have to be generated on the server; do not put an
+  otherwise-static page in a TypeScript template string.
+
+- **Static files go in root `public/`** and are served untouched at their
+  path without the prefix: `public/logo.png` at `/logo.png`,
+  `public/data/stations.json` at `/data/stations.json`. Reference them by
+  that path from anywhere (`<img src="/logo.png">`, `fetch("/data/stations.json")`).
+  An image, font or stylesheet that browser code imports or references by
+  relative path (`import logoUrl from "./logo.png"`, `url(./inter.woff2)` in
+  CSS) is bundled with the page instead and needs no copy in `public/`.
+  Nothing outside `client/` and `public/` is ever served.
+
+- **Packages are declared in `package.json`** and imported by name:
+
+  ```json
+  { "dependencies": { "zod": "^4", "date-fns": "^4" } }
+  ```
+
+  ```ts
+  import { z } from "zod";
+  ```
+
+  `dependencies` are libraries either half imports; `devDependencies` are
+  what only the build reads — type packages such as `@types/react`, and
+  plugins your own `vite.config` uses. There is no install step: the push
+  installs them, and the platform keeps the lockfile with each version, so a
+  package never changes version by itself. `appato deps` shows what is
+  locked and `appato deps update [name…]` moves packages within their
+  ranges. A version published in the last three days is never picked,
+  `scripts` never run, and a package that must run an install script will
+  not work. `node_modules/` and lockfiles are never uploaded, so installing
+  locally for your editor is harmless. Keep the list short.
+  **Frameworks need no config:** put `react` and `react-dom` (or `preact`,
+  `vue`, `svelte`, `solid-js`) in `dependencies` and JSX or components
+  build. Tailwind ships with the platform: `@import "tailwindcss";` works in
+  any stylesheet with nothing to list. Add a `vite.config.ts` at the app
+  root only for plugins or aliases of your own — the platform decides the
+  root, the output and the file names. On the server, `node:` builtins
+  (`node:crypto`, `node:buffer`, …) import directly and work on a
   best-effort basis — the Workers runtime implements many but not all of
-  them, and an unsupported one fails at deploy; in `client/` they are refused
-  at push, because browsers have none. Split code across relative-imported
-  files freely. Client packages are vendored as separate files, so a literal
-  dynamic `import("npm:pkg@ver")` in client code genuinely defers the
-  download until the line runs — use it to keep a heavy optional library
-  (an editor, a charting engine, ML tooling) out of the initial page load.
-- **Prefer static assets for a browser UI.** Put HTML, CSS, images, fonts,
-  and data files (`.json`, `.txt`) in the app directory and reference them
-  by path (`<img src="/logo.png">`, `fetch("/stations.json")`). A `.json`
-  file is always data to `fetch()`, never an importable module — importing
-  one fails the build with the fix in the error.
-  A shipped `.html` file serves with standard static-site behavior
-  (`index.html` at `/`, `page.html` at `/page`), shadowing the fetch handler
-  for that path. Browser JavaScript goes under `client/`: files there compile
-  to static assets (`client/app.ts` → `/client/app.js`), so load them with
-  `<script type="module" src="/client/app.js"></script>`. Write
-  client-to-client imports as relative paths with the `.js` extension the
-  browser will actually fetch (`import { fmt } from "./util.js";` — the
-  source can still be `client/util.ts`). A ready-made browser `.js` file —
-  a vendored library loader, a worker script — also belongs under `client/`,
-  where it deploys as a static asset at `/client/<name>.js`; nothing outside
-  `client/` ever serves as browser JavaScript. Client code may import packages with
-  the same `npm:pkg@version` specifier as server code, and JSX works in
-  `client/*.tsx` as soon as something in the app imports `npm:react@19` (plus
-  `npm:react-dom@19/client` to render it); a bare import nothing pins is
-  refused at push with the version-pinning suggestion. `client/` and server
-  code can never import each other's files — what both halves need goes in
-  **`shared/`**: one file, compiled once, emitted to BOTH surfaces (a server
-  module at `shared/x.js` and a static asset at `/shared/x.js`), so a
-  contract the halves must agree on — a cache-key recipe, a wire shape,
-  shared constants — cannot drift from itself. Both halves import it with
-  ordinary relative paths (`./shared/util.js` from the server,
-  `../shared/util.js` from `client/`). `shared/` may import only other
-  `shared/` files and declares no `npm:`/`node:` packages — import the
-  package in the half that needs it and pass values into the shared code.
-  Everything outside `client/` and `shared/` stays a Worker module.
-  Use the fetch handler for API routes, scheduled jobs, webhooks, and HTML that
-  genuinely must be generated on the server; do not embed an otherwise-static
-  page in a TypeScript template string.
-- `./_appato.js` is injected by the platform at deploy time — import it, but
-  never create that JavaScript file. For a project that already runs its own
-  TypeScript compiler, `appato types` writes the authoritative
-  `_appato.d.ts` beside `appato.json`; add `appato types --check` to its local
-  or CI gate so a missing/stale copy fails loudly. The declaration is local
-  tooling and the CLI permanently excludes it from deploys. Appato itself
-  still type-strips rather than typechecking user code.
+  them.
+
+- **Types and lint are checked on every push, as advice.** A push that
+  cannot be bundled (an import that does not resolve, a syntax error) fails,
+  and the last good version keeps serving. Type errors and lint findings
+  never block: they come back as warnings, and `APPATO_DEPLOYED` counts them
+  in `warnings=`. **When `warnings` is above 0, fix them and push again
+  before you end the turn** — `appato status` gives the count for the
+  deployed version and `appato show <version>` the text. A lint warning
+  "Promises must be awaited, add await operator." on server code means the
+  call is not awaited and its work can be cut off when the response is sent:
+  `await` it, or hand it to `ctx.waitUntil(...)`; `void` does not silence
+  it. For editor types, `appato types` writes `appato-env.d.ts` — local
+  only, never uploaded; the push checks with the platform's own tsconfig, so
+  the app needs none.
+
+- **One schema, both halves.** Keep the shape of anything that crosses the
+  wire in `shared/` as one schema. Parse every request body and every
+  storage read with it on the server, and reuse it for form validation in
+  the browser. A type the server owns can be used in browser code with
+  `import type` — that is the one import allowed across the wall, because it
+  leaves nothing behind.
 - If the app must receive public third-party callbacks that cannot use member
   SSO, read the webhooks topic first (`appato guide webhooks`). Keep webhook
   mechanics out of ordinary authenticated `fetch` routes.
@@ -532,7 +589,7 @@ from Workspace → Billing in the console.
   view in the URL and keep it updated as the user navigates, so back,
   refresh, and a pasted link all land on the same view. A few lines of
   `history.pushState` + one `popstate` listener is enough — no router
-  library. A static `index.html` should use `#/...` hash paths so deep links
+  library. A page in `client/` should use `#/...` hash paths so deep links
   keep resolving to that asset; use pathname routes only when the fetch
   handler genuinely serves the shell for every view. Prefer human-readable
   slugs over opaque ids: `/polls/lunch-spot`, not `/poll?id=8f3a2c`.
