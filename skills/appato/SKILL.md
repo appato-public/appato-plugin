@@ -235,13 +235,16 @@ report appato feedback, skip bootstrap and orientation and go directly to
    distinct from existing apps. Then run:
    `appato create <slug> --title "PTO Tracker" --description "..."
    --emoji "🌴" --label "PTO"`.
-   This creates the `./<slug>/` directory itself — cd in afterward. If you
-   wrote the app before sign-in finished, run the same `create` from that
-   directory (or its parent): it must be named after the slug, and the CLI
-   adopts it in place. If the
-   slug is taken, the error lists similar existing apps — pick a more
-   specific slug informed by that list (e.g. `eng-pto-tracker`), never a
-   numbered suffix. If it's unclear whether a similar app already covers
+   This creates the `./<slug>/` directory itself — cd in afterward. A new,
+   empty directory also gets a small starter to build on: a route in
+   `index.ts` that reads the signed-in user, its wire type in
+   `shared/api.ts`, a page in `client/` that calls it, and an
+   `appato.checks.json` listing both (step 9). Change or delete any of it.
+   If you wrote the app before sign-in finished, run the same `create` from
+   that directory (or its parent): it must be named after the slug, and the
+   CLI adopts it in place and adds no starter. If the slug is taken, the
+   error lists similar existing apps — pick a more specific slug informed by
+   that list (e.g. `eng-pto-tracker`), never a numbered suffix. If it's unclear whether a similar app already covers
    the need, check `appato status --all` before creating a duplicate.
    A `code=slug_in_trash` error is DIFFERENT: that exact slug is in the
    trash and its name is held until its data is gone. Don't rename around
@@ -320,12 +323,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
      the user has said to overwrite the other work.
 7. **If push reports a deploy error**, read the error, fix the code, and
    push again. The previous working version keeps serving until a push
-   succeeds. A successful push can still carry warnings: when
-   `APPATO_DEPLOYED` says `warnings` above 0, read them (printed above it,
-   and again by `appato show <version>`), fix them and push again before
-   ending the turn (`appato guide conventions` has the rule). If the user wants a previous version back (`appato history`
-   lists them), run `appato rollback <version>` — it restores that
-   version's files as a new version (history is append-only; nothing is
+   succeeds. A successful push can still carry warnings: step 9 says what
+   to do with them. If the user wants a previous version back
+   (`appato history` lists them), run `appato rollback <version>` — it
+   restores that version's files as a new version (history is append-only; nothing is
    lost) — then `appato sync` to update the local copy. Rollback restores
    CODE, not data: if a newer version changed how the app stores its state
    (moved keys, new SQL tables), the rolled-back code reads that changed
@@ -341,11 +342,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
    user reports a bug, or a response carries the `x-appato-error` header —
    run `appato logs` FIRST, before adding debug endpoints or guessing (it's
    a bounded snapshot that exits immediately; the platform's error page
-   tells people to "run appato logs" on purpose). If `errors` > 0 for the
-   current deployed version after your push, investigate before ending the
-   turn, and mention the finding in your deploy-status statement. If what
-   you find is the platform failing rather than the app, see "Reporting
-   platform bugs" below.
+   tells people to "run appato logs" on purpose). If what you find is the
+   platform failing rather than the app, see "Reporting platform bugs"
+   below.
 
    To see what a server route answers — after a push, or while chasing a
    bug — run `appato request <path>` (`--data '<json>'` sends a POST,
@@ -357,14 +356,39 @@ report appato feedback, skip bootstrap and orientation and go directly to
    still answer. It is the live app with real data — a POST, PUT, PATCH or
    DELETE changes what the user's coworkers see, so send only what the task
    calls for.
-9. **Before ending ANY response where you touched app files, push — and
-   state the deploy status explicitly**, using the values from the CLI's
-   machine line (`appato guide cli`): e.g. "Deployed to <url> (v12, sha
-   3f9a01c2b4d6)."
-   or "⚠ NOT deployed — the last push failed: <reason>." Never end a turn
-   leaving the user unsure whether the live app matches what you built. If
-   you changed files but cannot push (not logged in, CLI missing), say so
-   and tell the user what's needed.
+9. **Before ending ANY response where you touched app files, push, check
+   what you pushed, and state the deploy status explicitly.** A push that
+   deployed is not yet a change that works. After the last push of the
+   turn:
+   - **Warnings.** A push prints what its build found (type errors, promises
+     nobody awaited) and counts them in `warnings=` on `APPATO_DEPLOYED`;
+     `appato show <version>` prints a version's again. The platform deploys
+     anyway, so nothing else will stop them: treat each warning your change
+     caused as a bug (one in a file you added or edited, or one the version
+     before yours did not have), fix it, and push again. Warnings the app
+     already had are not part of the task: leave them unless the user asks,
+     and say how many remain. A warning you leave on purpose (a library's own
+     types are wrong, say) goes in your report with the reason.
+   - **Routes.** Call each server route you added or changed with
+     `appato request <path>` (step 8) and read what it answered. Send a
+     write only when the task calls for one: it changes real data. Then add
+     the pages and GET routes that must keep working to `appato.checks.json`
+     at the app's root, a JSON array of up to 20 paths
+     (`["/", "/api/items"]`): every push calls each one once the new version
+     is serving, prints `✓` or `✗` per path, and counts the failures in
+     `checks_failed=`. Push fixes until it is 0. List only GET paths that
+     change nothing, send nothing and call no expensive API, because every
+     push, yours or a coworker's, calls them all at once.
+   - **Errors.** Run `appato logs --errors`. `errors=0` means the deployed
+     version has logged none; otherwise investigate before you report, and
+     say what you found.
+
+   Then report, using the values from the CLI's machine lines (`appato
+   guide cli`): e.g. "Deployed to <url> (v12, sha 3f9a01c2b4d6), no
+   warnings, 3 of 3 checks pass." or "⚠ NOT deployed — the last push
+   failed: <reason>." Never end a turn leaving the user unsure whether the
+   live app matches what you built. If you changed files but cannot push
+   (not logged in, CLI missing), say so and tell the user what's needed.
 10. **If appato says a newer version or build is available** — or refuses to
     run as too old — run `appato upgrade`, then retry the command. If bare
     `appato` isn't on PATH, use `~/.appato/bin/appato`.
@@ -429,14 +453,15 @@ from Workspace → Billing in the console.
 
   ```
   my-app/
-    appato.json    identity, schedules, public paths
-    package.json   the packages the app imports (only once it imports one)
-    index.ts       the server: export default { fetch }
-    shared/        code both halves import
-    client/        the browser half
-      index.html   a page, served at /
-      app.tsx      what the page loads
-    public/        files served exactly as they are
+    appato.json         identity, schedules, public paths
+    appato.checks.json  paths every push calls to check them (optional)
+    package.json        the packages the app imports (only once it imports one)
+    index.ts            the server: export default { fetch }
+    shared/             code both halves import
+    client/             the browser half
+      index.html        a page, served at /
+      app.tsx           what the page loads
+    public/             files served exactly as they are
   ```
 
   `client/` is browser code, `shared/` is both, root `public/` is static
@@ -537,7 +562,10 @@ from Workspace → Billing in the console.
   locally for your editor is harmless. Keep the list short.
   **Frameworks need no config:** put `react` and `react-dom` (or `preact`,
   `vue`, `svelte`, `solid-js`) in `dependencies` and JSX or components
-  build. Tailwind ships with the platform: `@import "tailwindcss";` works in
+  build. React alone ships no types: also put `@types/react` and
+  `@types/react-dom` in `devDependencies`, or every JSX tag comes back as a
+  type warning. The same goes for any package a warning says has no
+  declaration file: add the `@types/…` package it names. Tailwind ships with the platform: `@import "tailwindcss";` works in
   any stylesheet with nothing to list. Add a `vite.config.ts` at the app
   root only for plugins or aliases of your own — the platform decides the
   root, the output and the file names. On the server, `node:` builtins
@@ -549,22 +577,25 @@ from Workspace → Billing in the console.
   cannot be bundled (an import that does not resolve, a syntax error) fails,
   and the last good version keeps serving. Type errors and lint findings
   never block: they come back as warnings, and `APPATO_DEPLOYED` counts them
-  in `warnings=`. **When `warnings` is above 0, fix them and push again
-  before you end the turn** — `appato status` gives the count for the
-  deployed version and `appato show <version>` the text. A lint warning
+  in `warnings=`. **Fix the warnings your change caused, and push again,
+  before you end the turn** (workflow step 9 of `appato guide`) —
+  `appato status` gives the count for the deployed version and
+  `appato show <version>` the text. A lint warning
   "Promises must be awaited, add await operator." on server code means the
   call is not awaited and its work can be cut off when the response is sent:
   `await` it, or hand it to `ctx.waitUntil(...)`; `void` does not silence
-  it. For editor types, `appato types` writes `appato-env.d.ts` — local
-  only, never uploaded; the push checks with the platform's own tsconfig, so
-  the app needs none.
+  it. Only TypeScript is type-checked, so write `.ts` and `.tsx`, not `.js`. For editor types,
+  `appato types` writes `appato-env.d.ts` — local only, never uploaded;
+  the push checks with the platform's own tsconfig, so the app needs none.
 
 - **One schema, both halves.** Keep the shape of anything that crosses the
   wire in `shared/` as one schema. Parse every request body and every
   storage read with it on the server, and reuse it for form validation in
   the browser. A type the server owns can be used in browser code with
   `import type` — that is the one import allowed across the wall, because it
-  leaves nothing behind.
+  leaves nothing behind. When something that should be impossible happens,
+  throw rather than carry on: a throw shows up in `appato logs` with its
+  source line, while a bad value written to storage just sits there.
 - If the app must receive public third-party callbacks that cannot use member
   SSO, read the webhooks topic first (`appato guide webhooks`). Keep webhook
   mechanics out of ordinary authenticated `fetch` routes.
