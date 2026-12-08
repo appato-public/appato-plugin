@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "b1f0d94dcdb1";
+const BUILD = "2c2aec8ba5ff";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2932,7 +2932,13 @@ async function uploadBlobs(org, app, binary, paths) {
  * The first few name the problem; a wall of them hides it. */
 const DIAGNOSTICS_SHOWN = 10;
 
-const PHASE_LABEL = { install: "Install", client: "Client", server: "Server", types: "Types" };
+const PHASE_LABEL = {
+  install: "Install",
+  client: "Client",
+  server: "Server",
+  types: "Types",
+  lint: "Lint",
+};
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
 
