@@ -45,7 +45,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "2c2aec8ba5ff";
+const BUILD = "5ac74e922bc4";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -1881,6 +1881,7 @@ function checkCliVersion(res) {
         "Run: appato upgrade — then retry the command.",
     );
   }
+  /** @type {string | null} */
   let behind = null;
   if (latest && semverLt(VERSION, latest)) {
     behind = `appato v${latest} available (you have v${VERSION})`;
@@ -2487,6 +2488,7 @@ async function create(args) {
   }
   const inside = findAppRoot();
   let dir;
+  /** @type {ReturnType<typeof incomingManifest>} */
   let localManifest = null;
   if (inside) {
     // Adopt the checkout without moving its files aside when the command
@@ -2690,6 +2692,7 @@ async function show(args = []) {
   }
   // `version` (v12 or 12) is optional and comes first; a lone non-numeric
   // positional is the path with the version left at "latest".
+  /** @type {number | null} */
   let versionArg = null;
   let filePath;
   if (positionals[0] !== undefined && /^v?\d+$/.test(positionals[0])) {
@@ -3202,20 +3205,22 @@ async function push(args = [], options = {}) {
     meta,
   );
   // The push wire (delta/base reconstruction, blob refs) is out of the typed
-  // /api contract scope — SYNC.md owns its shape.
-  let body = /** @type {any} */ (await res.json());
+  // /api contract scope — SYNC.md owns its shape. Its error `code` is not:
+  // that is the closed set, so a branch on a code the server cannot send
+  // fails typecheck.
+  let body = /** @type {ErrorEnvelope} */ (await res.json());
   if (res.status === 409 && body.code === "missing_blob") {
     // The base manifest told us a blob existed but the push disagreed —
     // upload everything we have and say the whole thing.
     await uploadBlobs(org, app, binary, Object.keys(binary));
     res = await pushRequest(org, app, files, binHashes, null, meta);
-    body = await res.json();
+    body = /** @type {ErrorEnvelope} */ (await res.json());
   }
   if (res.status === 409 && body.code === "base_stale") {
     // The server could not reconstruct what we described — someone pushed
     // in between, or our view was wrong. Say the whole thing instead.
     res = await pushRequest(org, app, files, binHashes, null, meta);
-    body = await res.json();
+    body = /** @type {ErrorEnvelope} */ (await res.json());
   }
   if (res.status === 409 && body.code === "behind") {
     // A push landed between our manifest read and this request — the server
@@ -3345,6 +3350,7 @@ async function sync(args = []) {
   // every two-sided difference a conflict. That is the honest answer, and it
   // needs no special case.
   const base = force ? null : await startingVersion(root, org, app, localSha);
+  /** @type {{ files: Record<string, string>; crons: typeof crons; public: string[] }} */
   let snapshot = { files: {}, crons: [], public: [] };
   if (base === man.version) {
     snapshot = { files: man.files, crons, public: publicPaths };
@@ -5428,6 +5434,7 @@ const REQUEST_USAGE = "usage: appato request <path> [--method <verb>] [--data <j
  * that carries the sign-in (docs/SECURITY.md AG11).
  */
 function parseArgs(args) {
+  /** @type {string | null} */
   let path = null;
   let method = null;
   let data = null;
@@ -5677,6 +5684,7 @@ async function status(args = []) {
   const recorded = readBase(root, org, app);
   let base = recorded ? recorded.version : null;
   let syncState = "in_sync";
+  /** @type {number | null} */
   let matchesVersion = body.latestVersion;
   if (dirty) {
     // Unknown (no record and no matching version, or a read that failed)
@@ -6587,8 +6595,9 @@ function manifestSha(files) {
  */
 async function fetchManifest(org, app) {
   const res = await apiFetch(`/api/apps/${org}/${app}/manifest`);
-  // Manifest reads carry ETag/version-skew semantics — out of the typed scope.
-  const body = /** @type {any} */ (await res.json());
+  // Manifest reads carry ETag/version-skew semantics — out of the typed scope,
+  // except the error `code`, which is the closed set.
+  const body = /** @type {ErrorEnvelope} */ (await res.json());
   // A 404 is ambiguous: "this app has no versions yet" and "this app does
   // not exist" look identical from here. Only the first may become an empty
   // manifest — treating the second that way makes a deleted or renamed app
