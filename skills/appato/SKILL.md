@@ -343,6 +343,17 @@ report appato feedback, skip bootstrap and orientation and go directly to
    turn, and mention the finding in your deploy-status statement. If what
    you find is the platform failing rather than the app, see "Reporting
    platform bugs" below.
+
+   To see what a server route answers — after a push, or while chasing a
+   bug — run `appato request <path>` (`--data '<json>'` sends a POST,
+   `--method` picks another verb). It calls the deployed app as the
+   signed-in user, waits until the deployed version is the one answering,
+   and prints the status, the start of the body and an `APPATO_RESPONSE`
+   line. Use it instead of fetching the app URL yourself: a bare fetch has
+   no sign-in, and for a few seconds after a push the previous version can
+   still answer. It is the live app with real data — a POST, PUT, PATCH or
+   DELETE changes what the user's coworkers see, so send only what the task
+   calls for.
 9. **Before ending ANY response where you touched app files, push — and
    state the deploy status explicitly**, using the values from the CLI's
    machine line (`appato guide cli`): e.g. "Deployed to <url> (v12, sha
