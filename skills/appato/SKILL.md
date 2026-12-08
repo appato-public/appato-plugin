@@ -287,7 +287,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
      grammar and how to verify are in the public topic
      (`appato guide public`). Absent = nothing is public. The app's access
      must ALSO be Public (`appato access public`, which takes a workspace
-     admin's sign-in); push prints whether the list is actually served.
+     admin's sign-in; `--signin anyone` on the same command is what lets
+     people outside the workspace sign in at all); push prints whether the
+     list is actually served.
 5. **Write code** to the app conventions (`appato guide conventions`),
    then push and share the printed URL with the user. Each platform feature
    has its own topic — storage and realtime (`data`), uploads (`files`),
@@ -348,7 +350,9 @@ report appato feedback, skip bootstrap and orientation and go directly to
 
    To see what a server route answers — after a push, or while chasing a
    bug — run `appato request <path>` (`--data '<json>'` sends a POST,
-   `--method` picks another verb). It calls the deployed app as the
+   `--method` picks another verb, `--anonymous` asks for a visitor's answer
+   instead of yours, which is how you check a public path). It calls the
+   deployed app as the
    signed-in user, waits until the deployed version is the one answering,
    and prints the status, the start of the body and an `APPATO_RESPONSE`
    line. Use it instead of fetching the app URL yourself: a bare fetch has
