@@ -2,10 +2,12 @@
 name: appato
 description: >-
   Build, change, deploy, and troubleshoot small internal web apps
-  ("utilities") on appato, and report bugs in the appato platform or CLI
+  ("utilities") on appato, including the scripts, data prep, analysis and
+  research done for an app, and report bugs in the appato platform or CLI
   through its CLI-independent intake. Use whenever the user asks for an appato
-  app or internal team utility, wants an appato app to receive inbound
-  webhooks or third-party callbacks, reports appato or CLI failures,
+  app or internal team utility, or for data prep, scripts or research for one,
+  wants an appato app to receive inbound webhooks or third-party callbacks,
+  reports appato or CLI failures,
   unexpected platform behavior, failed or wedged deploys, appato.com 5xx
   responses, or wants to send appato feedback.
 compatibility: Requires Node.js 20+ and network access to appato.com and *.appato.app.
@@ -32,7 +34,9 @@ Each app is one self-contained directory named after its slug (e.g.
 `pto-tracker/`), holding the app's files plus `appato.json` (identity, plus
 the schedules and public paths every version carries). Apps never nest. Users typically keep app directories as siblings
 in one place (suggest `~/appato/` when starting fresh, but any directory
-works — including a subdir of an existing project).
+works — including a subdir of an existing project). Work that isn't the app —
+scripts, notes, data prep, tests — lives in the app's `_dev/` folder
+(`appato guide scratch`).
 
 The platform is the source of truth: every push is an immutable version, so
 local directories are disposable working copies. `appato clone` re-creates
@@ -59,6 +63,7 @@ platform and deploys it.
 | revert | `appato rollback <version>` (restores it as a new version) |
 | clone, pull | `appato clone <slug>`, `appato sync` |
 | pull request | none — the version history and the live app are the record |
+| a scripts or notes folder in the repo | `_dev/` in the app: saved with every version, never built or served |
 
 - Don't run `git init`, commit app files, create a GitHub repository, or
   open a pull request for an appato app unless the user asks for one.
@@ -67,7 +72,9 @@ platform and deploys it.
   for the app to live in that repository, keep it in its own directory
   outside it (e.g. `~/appato/<slug>/`) and commit nothing about it.
 - A sandbox's disk is temporary and the platform is not: push is the save.
-  Unpushed work disappears with the sandbox.
+  Unpushed work disappears with the sandbox. That includes the scripts that
+  produce the app's data: keep them in `_dev/` and push them, because a
+  generated file whose generator was lost can never be rebuilt.
 - Report a change as its deploy status — the live URL and version the push
   printed (workflow step 9 of `appato guide`) — never as a commit or a
   pull-request link.
@@ -228,7 +235,10 @@ report appato feedback, skip bootstrap and orientation and go directly to
    `.appato/merge/theirs/<path>` (or the printed values for an
    `appato.json#` key), fold it into your file, and push. Only reach for
    `appato sync --force` (discard local work) or `appato push --force`
-   (discard theirs) if the user asks for exactly that.
+   (discard theirs) if the user asks for exactly that. If the app has a
+   `_dev/` folder, read `_dev/README.md` before you recompute, re-scrape or
+   re-research anything: earlier sessions keep their scripts and findings
+   there.
 4. **New app**: derive a short kebab-case slug from the app's purpose (e.g.
    "PTO tracker" → `pto-tracker`); lowercase letters/digits/single hyphens
    only. Check the `status` list first so the name is
@@ -293,10 +303,13 @@ report appato feedback, skip bootstrap and orientation and go directly to
 5. **Write code** to the app conventions (`appato guide conventions`),
    then push and share the printed URL with the user. Each platform feature
    has its own topic — storage and realtime (`data`), uploads (`files`),
-   `schedules`, `email`, `public` paths, custom `domains`, `webhooks`, and
-   reading what an app stored (`inspect`). Read a topic with
+   `schedules`, `email`, `public` paths, custom `domains`, `webhooks`,
+   reading what an app stored (`inspect`), and work that isn't the app
+   (`scratch`). Read a topic with
    `appato guide <topic>` BEFORE writing code that uses that feature;
-   `appato sdk` is the API reference for all of them.
+   `appato sdk` is the API reference for all of them. Work that isn't the app
+   — a data-prep script, an analysis, research notes, a test — goes in
+   `_dev/`, never in `public/` or beside the app's code.
 6. **Push frequently, always with a change summary.** Run
    `appato push -m "<one-liner>" --details "<paragraph>" --model "<model-id>"`
    whenever you
@@ -312,11 +325,16 @@ report appato feedback, skip bootstrap and orientation and go directly to
      fixes. These power the platform's version history, rollback labels,
      and changelog — write them as if the user's coworkers will read them,
      because they will.
+   - `--rehash`: re-read every image or other binary file instead of
+     trusting the recorded hashes in `.appato/hashes.json` — for the rare
+     case where one changed without its size or timestamp moving (`status`
+     and `sync` take it too).
    - **Keep metadata current**: if the app's purpose or scope materially
      changed this turn, run `appato describe --title "..." --description
      "..."` so the workspace listing stays truthful.
      Maintain a `README.md` in the app directory describing how to use the
-     app — the platform displays it on the app's page.
+     app — the platform displays it on the app's page. It is for the app's
+     users; notes for the next agent go in `_dev/README.md`.
    - **`APPATO_PUSH_BEHIND` means someone else pushed first** and nothing
      was uploaded: a version landed after the one this checkout started
      from, and the lines above name it. Run `appato sync`, re-read the
@@ -466,10 +484,13 @@ from Workspace → Billing in the console.
       index.html        a page, served at /
       app.tsx           what the page loads
     public/             files served exactly as they are
+    _dev/               your scripts, notes, data prep and tests: saved
+                        with every push, never built, never served
   ```
 
   `client/` is browser code, `shared/` is both, root `public/` is static
-  files, and everything else is server code. Server code cannot import a
+  files, `_dev/` is work that isn't the app, and everything else is server
+  code. Server code cannot import a
   `client/` file and browser code cannot import a server file — a push that
   tries fails and names both files. What both halves need goes in `shared/`.
   `shared/` code is checked as server code too, so a `document` or `window`
@@ -542,7 +563,18 @@ from Workspace → Billing in the console.
   An image, font or stylesheet that browser code imports or references by
   relative path (`import logoUrl from "./logo.png"`, `url(./inter.woff2)` in
   CSS) is bundled with the page instead and needs no copy in `public/`.
-  Nothing outside `client/` and `public/` is ever served.
+  Nothing outside `client/` and `public/` is ever served. `public/` holds only
+  what the app's pages load — never scripts, notes or data prep.
+
+- **Work that isn't the app goes in `_dev/`.** A data-prep or scraping script
+  in any language, a one-off calculation, research notes, review material,
+  tests: `appato push` saves `_dev/` with every version, so the next session
+  gets it back with `clone` or `sync`, and the platform never builds it, serves
+  it or sends it to the build. Don't put this work in `public/` (everything
+  there is served), anywhere else in the app (it is sent to the build and
+  checked as server code), or only on this machine (a sandbox's disk
+  disappears). App code can't import from `_dev/`. Details, Python and large
+  outputs: `appato guide scratch`.
 
 - **Packages are declared in `package.json`** and imported by name:
 
@@ -636,6 +668,7 @@ uses the feature: `appato guide <topic>` prints it offline, and the same
 text is at https://appato.com/docs/<topic>.md.
 
 - `cli` — CLI output contract: the machine-readable APPATO_* line every command ends with
+- `scratch` — Scratch work: scripts, data prep, notes and tests that aren't the app: saved with every push, never built or served
 - `public` — Public apps: facing the internet: the appato.json allowlist and its path grammar
 - `data` — Shared data & realtime: key/value storage, server-only SQL, and live updates between browsers
 - `files` — File uploads: scoped blob storage for images, PDFs and exports
