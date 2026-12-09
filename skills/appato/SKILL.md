@@ -417,7 +417,8 @@ report appato feedback, skip bootstrap and orientation and go directly to
      rows it wrote); otherwise investigate before you report, and say what
      you found. `new_groups=` is what this push introduced — fix those
      first, and use `appato logs --rid <rid>` to read one of them end to
-     end.
+     end. An `email` row there is mail that failed for good — the app's
+     own, not the platform's; `appato email` has the per-message detail.
 
    Then report, using the values from the CLI's machine lines (`appato
    guide cli`): e.g. "Deployed to <url> (v12, sha 3f9a01c2b4d6), no
@@ -446,6 +447,10 @@ curl -sS -m 10 https://appato.com/api/bug-report \
 - Every field except `message` is optional — report even if you know nothing
   else. Always include `email` when you know it: it is the address the
   platform team replies to with a fix notice.
+- If the failing command printed `rid=<id>` — every API refusal does, on its
+  `APPATO_ERROR` line and in the human error — put that `rid=<id>` in
+  `detail`. It is the platform's own id for the request that failed, and it
+  is what turns "a push failed" into one request the team can look up.
 - If `~/.appato/credentials.json` exists, also send the auth header so the
   report is tied to the logged-in user — but NEVER paste the token itself
   into the command; read it via command substitution so it stays out of
