@@ -366,6 +366,17 @@ report appato feedback, skip bootstrap and orientation and go directly to
    platform failing rather than the app, see "Reporting platform bugs"
    below.
 
+   When a single request is what failed, follow that one request:
+   `appato request` prints `rid=` on its `APPATO_RESPONSE` line, a failing
+   `appato.checks.json` check prints `run: appato logs --rid <rid>`, and
+   every log row carries its own `rid=`. `appato logs --rid <rid>` returns
+   that request's whole story, all-time — the envelope, the server
+   exception and the browser's failed fetch, which are three rows about one
+   failure. In the error groups, `NEW in v<n>` means the deployed version
+   introduced that error (your push, if you just pushed) and `still on
+   v<n>` means an older error is still happening on it; `new_groups=` on
+   `APPATO_LOGS` counts the first kind.
+
    To see what a server route answers — after a push, or while chasing a
    bug — run `appato request <path>` (`--data '<json>'` sends a POST,
    `--method` picks another verb, `--anonymous` asks for a visitor's answer
@@ -402,8 +413,11 @@ report appato feedback, skip bootstrap and orientation and go directly to
      change nothing, send nothing and call no expensive API, because every
      push, yours or a coworker's, calls them all at once.
    - **Errors.** Run `appato logs --errors`. `errors=0` means the deployed
-     version has logged none; otherwise investigate before you report, and
-     say what you found.
+     version has logged none (one failing request counts once, however many
+     rows it wrote); otherwise investigate before you report, and say what
+     you found. `new_groups=` is what this push introduced — fix those
+     first, and use `appato logs --rid <rid>` to read one of them end to
+     end.
 
    Then report, using the values from the CLI's machine lines (`appato
    guide cli`): e.g. "Deployed to <url> (v12, sha 3f9a01c2b4d6), no
@@ -632,6 +646,17 @@ from Workspace → Billing in the console.
   leaves nothing behind. When something that should be impossible happens,
   throw rather than carry on: a throw shows up in `appato logs` with its
   source line, while a bad value written to storage just sits there.
+- **Make an error reachable.** On the SERVER: let an unexpected error
+  propagate, or pass the Error OBJECT itself to `console.error(err)` — both
+  reach `appato logs` as a grouped exception with a source-mapped stack and
+  the request's id. A `console.error` of a plain string has no stack to
+  group on and only reaches `appato logs --console`. In the BROWSER: every
+  page the build produces loads the platform's browser SDK for you, so
+  uncaught errors, unhandled rejections, `console.error` and failed fetches
+  show up in `appato logs` with no setup — and those pages reload
+  themselves after a push. HTML your app's SERVER writes is not a built
+  page: give it `<script type="module" src="/_appato/client.js"></script>`
+  in its head to get the same.
 - If the app must receive public third-party callbacks that cannot use member
   SSO, read the webhooks topic first (`appato guide webhooks`). Keep webhook
   mechanics out of ordinary authenticated `fetch` routes.
