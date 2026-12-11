@@ -48,7 +48,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "7e6b6475fede";
+const BUILD = "f3b3a882942e";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -2140,9 +2140,9 @@ async function versionsSince(org, app, base, limit = 11) {
   return out;
 }
 
-/** One version's manifest (paths + hashes), its schedules and its public
- *  list — the wire the Code tab and `clone --version` already read. `verb`
- *  names the operation in the error. */
+/** One version's manifest (paths + hashes), its schedules, its public list and
+ *  its python block — the wire the Code tab and `clone --version` already
+ *  read. `verb` names the operation in the error. */
 async function fetchVersionFiles(org, app, version, verb) {
   const res = await apiFetch(`/api/apps/${org}/${app}/versions/${version}/files`);
   const body = /** @type {Wire<VersionFiles>} */ (await res.json());
@@ -2157,7 +2157,7 @@ async function fetchVersionFiles(org, app, version, verb) {
  * agent can't tell which from the file. The value names where such a key
  * lives instead.
  */
-const MANIFEST_KEYS = new Set(["org", "app", "crons", "public"]);
+const MANIFEST_KEYS = new Set(["org", "app", "crons", "public", "python"]);
 const LIVES_ELSEWHERE = {
   title: 'the title lives on the platform: `appato describe --title "..."` sets it',
   description:
@@ -2166,17 +2166,19 @@ const LIVES_ELSEWHERE = {
 };
 
 /**
- * A manifest's versioned config, `crons` and `public` ([] when absent), after
- * refusing anything push or sync would misread. Both lists are replace-all, so
- * a misspelled key would be stated as "delete every schedule" and a value that
- * isn't a list as "nothing is public" — refused here, before any request.
+ * A manifest's versioned config, `crons` and `public` ([] when absent) and
+ * `python` (null when absent), after refusing anything push or sync would
+ * misread. Both lists are replace-all, so a misspelled key would be stated as
+ * "delete every schedule" and a value that isn't a list as "nothing is public"
+ * — refused here, before any request. The python block is judged whole by the
+ * platform (docs/PYTHON.md PY3); only its shape is checked here.
  */
 function versionedConfig(manifest) {
   for (const key of Object.keys(manifest)) {
     if (MANIFEST_KEYS.has(key)) continue;
     const hint = LIVES_ELSEWHERE[key] ? ` — ${LIVES_ELSEWHERE[key]}` : "";
     throw new Error(
-      `appato.json has an unknown key "${key}"${hint}. It holds only org, app, crons and public; remove the key and run the command again.`,
+      `appato.json has an unknown key "${key}"${hint}. It holds only org, app, crons, public and python; remove the key and run the command again.`,
     );
   }
   for (const key of ["crons", "public"]) {
@@ -2191,11 +2193,20 @@ function versionedConfig(manifest) {
       `appato.json: every "crons" entry needs a "name" and a "schedule" string (got ${JSON.stringify(bad)})`,
     );
   }
-  return { crons, public: manifest.public ?? [] };
+  const python = manifest.python;
+  if (
+    python !== undefined &&
+    (typeof python !== "object" || python === null || Array.isArray(python))
+  ) {
+    throw new Error(
+      `appato.json: "python" must be an object, e.g. "python": { "version": "3.12" }`,
+    );
+  }
+  return { crons, public: manifest.public ?? [], python: python ?? null };
 }
 
 /** appConfig() plus its checked versioned config — for every command that
- * reads or writes `crons`/`public` (push, sync, status). */
+ * reads or writes `crons`/`public`/`python` (push, sync, status). */
 function checkout() {
   const { org, app, root, ...manifest } = appConfig();
   return { org, app, root, ...versionedConfig({ org, app, ...manifest }) };
@@ -2215,13 +2226,15 @@ function normalizeCrons(raw) {
   }));
 }
 
-/** Write appato.json whole: identity, then each list only when non-empty. */
-function writeManifest(root, org, app, { crons, public: publicPaths }) {
+/** Write appato.json whole: identity, then each list only when non-empty, then
+ *  the python block only when there is one. */
+function writeManifest(root, org, app, { crons, public: publicPaths, python }) {
   const manifest = {
     org,
     app,
     ...(crons.length ? { crons } : {}),
     ...(publicPaths.length ? { public: publicPaths } : {}),
+    ...(python ? { python } : {}),
   };
   writeFileSync(join(root, "appato.json"), JSON.stringify(manifest, null, 2) + "\n");
 }
@@ -2414,6 +2427,7 @@ const MERGE_DIR = "merge";
 /** The appato.json fields that merge as whole values, as conflict keys. */
 const CRONS_KEY = "appato.json#crons";
 const PUBLIC_KEY = "appato.json#public";
+const PYTHON_KEY = "appato.json#python";
 
 function basePath(root) {
   return join(root, BASE_DIR, "base.json");
@@ -2481,17 +2495,18 @@ async function startingVersion(root, org, app, localSha) {
 
 /** Each conflict key's CURRENT fingerprint: a file's local sha256 (absent =
  *  undefined), and the sha256 of the local JSON for the whole-value fields. */
-function conflictFingerprints(localHashes, crons, publicPaths) {
+function conflictFingerprints(localHashes, crons, publicPaths, python) {
   return {
     ...localHashes,
     [CRONS_KEY]: sha256Hex(JSON.stringify(crons ?? [])),
     [PUBLIC_KEY]: sha256Hex(JSON.stringify(publicPaths ?? [])),
+    [PYTHON_KEY]: sha256Hex(JSON.stringify(python ?? null)),
   };
 }
 
 /**
  * The appato.json keys whose value differs between two configs (`{crons,
- * public}`), named as the conflict keys above — what status lists beside the
+ * public, python}`), named as the conflict keys above — what status lists beside the
  * changed files. Schedules compare as the platform stores them.
  */
 function configChanges(a, b) {
@@ -2499,6 +2514,7 @@ function configChanges(a, b) {
   return [
     ...(same(normalizeCrons(a.crons), normalizeCrons(b.crons)) ? [] : [CRONS_KEY]),
     ...(same(a.public, b.public) ? [] : [PUBLIC_KEY]),
+    ...(same(a.python ?? null, b.python ?? null) ? [] : [PYTHON_KEY]),
   ];
 }
 
@@ -2830,7 +2846,7 @@ async function clone(args) {
         fbody.files.map((f) => ({ key: f.path, path: f.path, sha256: f.sha256 })),
       ),
     );
-    config = { crons: fbody.crons, public: fbody.public };
+    config = { crons: fbody.crons, public: fbody.public, python: fbody.python ?? null };
     clonedVersion = version;
     fileCount = fbody.files.length;
   } else {
@@ -2845,7 +2861,7 @@ async function clone(args) {
         Object.entries(man.files).map(([path, sha256]) => ({ key: path, path, sha256 })),
       ),
     );
-    config = { crons: man.crons, public: man.public };
+    config = { crons: man.crons, public: man.public, python: man.python ?? null };
     // The manifest's own version, not the state read's: a push landing
     // between the two reads would record a base older than the files cloned.
     clonedVersion = man.version;
@@ -2967,6 +2983,7 @@ async function show(args = []) {
         files: body.files,
         crons: body.crons,
         public: body.public,
+        ...(body.python ? { python: body.python } : {}),
         ...(body.diagnostics ? { diagnostics: body.diagnostics } : {}),
         ...(body.truncated !== undefined ? { truncated: body.truncated } : {}),
       }),
@@ -2999,6 +3016,8 @@ async function show(args = []) {
   // The version's own public allowlist (docs/PUBLIC.md U2) — served only
   // while the app's policy is Public; empty prints nothing.
   for (const pattern of body.public) console.log(`  public: ${pattern}`);
+  // The version's own python block (docs/PYTHON.md PY3), as written.
+  if (body.python) console.log(`  python: ${JSON.stringify(body.python)}`);
   // What this version's build said (docs/CODE.md V10) — the errors that failed
   // it, or the warnings it deployed with. Printed exactly as the push printed
   // them; a version with no build and a clean build print nothing.
@@ -3316,7 +3335,7 @@ async function refuseBehind(org, app, base, latest) {
  * @param {{ updateDeps?: true | string[] }} [options]
  */
 async function push(args = [], options = {}) {
-  const { org, app, root, crons: cronList, public: publicList } = checkout();
+  const { org, app, root, crons: cronList, public: publicList, python } = checkout();
   const message = flagValue(args, "-m") ?? flagValue(args, "--message");
   const details = flagValue(args, "--details") ?? "";
   const force = args.includes("--force");
@@ -3375,8 +3394,8 @@ async function push(args = [], options = {}) {
       const samePush =
         man.sha256 === manifestSha({ ...hashFiles(files), ...binHashes }) &&
         configChanges(
-          { crons: cronList, public: publicList },
-          { crons: man.crons, public: man.public },
+          { crons: cronList, public: publicList, python },
+          { crons: man.crons, public: man.public, python: man.python ?? null },
         ).length === 0;
       if (!samePush) await refuseBehind(org, app, parent, man.version);
       console.error(
@@ -3393,7 +3412,7 @@ async function push(args = [], options = {}) {
     if (recorded) {
       const pending = unresolvedConflicts(
         recorded.conflicts,
-        conflictFingerprints({ ...hashFiles(files), ...binHashes }, cronList, publicList),
+        conflictFingerprints({ ...hashFiles(files), ...binHashes }, cronList, publicList, python),
       );
       if (pending.length > 0) {
         console.error(
@@ -3421,12 +3440,14 @@ async function push(args = [], options = {}) {
   // Both lists are stated in full on every push: an absent key is "none"
   // (docs/PUBLIC.md U1 — for `public` the fail-closed direction). checkout()
   // has already refused anything that isn't a list; the server validates the
-  // entries.
+  // entries. The python block rides only when there is one: absent is "no
+  // block", the server's rule (docs/PYTHON.md PY3).
   const meta = {
     message,
     details,
     crons: cronList,
     public: publicList,
+    ...(python ? { python } : {}),
     // Carried on the metadata half, so both wire shapes (delta and full set)
     // and every retry below state the same parent.
     ...(parent === null ? {} : { parent }),
@@ -3565,7 +3586,9 @@ async function push(args = [], options = {}) {
 /**
  * Three-way merge of one whole appato.json value (docs/SYNC.md S41).
  * Deliberately not field-by-field: `crons` and `public` are replace-all on
- * push, so the whole list is the only unit either side can reason about.
+ * push, so the whole list is the only unit either side can reason about, and
+ * a `python` block's settings belong to the code beside them (docs/PYTHON.md
+ * PY3), so it merges whole too.
  */
 function mergeWholeValue(local, remote, base) {
   if (sameJson(remote, local) || sameJson(local, base)) return { value: remote };
@@ -3574,7 +3597,14 @@ function mergeWholeValue(local, remote, base) {
 }
 
 async function sync(args = []) {
-  const { org, app, root, crons: rawCrons, public: localPublicList } = checkout();
+  const {
+    org,
+    app,
+    root,
+    crons: rawCrons,
+    public: localPublicList,
+    python: localPython,
+  } = checkout();
   // Compared as the platform stores them, so a spelling difference is never a
   // change, let alone a conflict.
   const localCronList = normalizeCrons(rawCrons);
@@ -3584,11 +3614,13 @@ async function sync(args = []) {
   // {path: sha256} is a few hundred bytes against the whole app, and it is
   // enough to decide everything below; content is fetched per differing path,
   // addressed by hash so a push landing mid-sync cannot swap the bytes. It also
-  // carries the latest version's schedules and public list — the remote side
-  // of their merge comes off the SAME version row as the files (wire.mjs).
+  // carries the latest version's schedules, public list and python block — the
+  // remote side of their merge comes off the SAME version row as the files
+  // (wire.mjs).
   const man = await fetchManifest(org, app);
   const crons = man.crons;
   const publicPaths = man.public;
+  const remotePython = man.python ?? null;
   const local = collectFiles(root, { rehash });
   const localBinHashes = binaryHashes(local.binary);
   const localHashes = { ...hashFiles(local.files), ...localBinHashes };
@@ -3600,16 +3632,17 @@ async function sync(args = []) {
   // every two-sided difference a conflict. That is the honest answer, and it
   // needs no special case.
   const base = force ? null : await startingVersion(root, org, app, localSha);
-  /** @type {{ files: Record<string, string>; crons: typeof crons; public: string[] }} */
-  let snapshot = { files: {}, crons: [], public: [] };
+  /** @type {{ files: Record<string, string>; crons: typeof crons; public: string[]; python: typeof remotePython }} */
+  let snapshot = { files: {}, crons: [], public: [], python: null };
   if (base === man.version) {
-    snapshot = { files: man.files, crons, public: publicPaths };
+    snapshot = { files: man.files, crons, public: publicPaths, python: remotePython };
   } else if (base !== null && base > 0) {
     const row = await fetchVersionFiles(org, app, base, "sync");
     snapshot = {
       files: Object.fromEntries(row.files.map((f) => [f.path, f.sha256])),
       crons: row.crons,
       public: row.public,
+      python: row.python ?? null,
     };
   }
 
@@ -3630,7 +3663,7 @@ async function sync(args = []) {
   const parked = {};
   if (force) {
     // --force is "make this checkout exactly the latest version": the server
-    // wins on every file, and on the schedules and public list.
+    // wins on every file, and on the schedules, public list and python block.
     for (const path of manifestDiff(localHashes, man.files)) {
       if (path in man.files) wanted.push({ key: path, path, sha256: man.files[path], park: false });
       else removals.push(path);
@@ -3686,6 +3719,7 @@ async function sync(args = []) {
 
   let mergedCrons = crons;
   let mergedPublic = publicPaths;
+  let mergedPython = remotePython;
   if (!force) {
     const mc = mergeWholeValue(localCronList, crons, snapshot.crons);
     mergedCrons = mc.value;
@@ -3708,6 +3742,16 @@ async function sync(args = []) {
         detail: `yours: ${JSON.stringify(localPublicList)}, theirs: ${JSON.stringify(publicPaths)}`,
       });
     }
+    const my = mergeWholeValue(localPython, remotePython, snapshot.python);
+    mergedPython = my.value;
+    if (my.conflict) {
+      conflicts[PYTHON_KEY] = sha256Hex(JSON.stringify(localPython));
+      conflicted.push({
+        key: PYTHON_KEY,
+        why: "python settings changed on both sides",
+        detail: `yours: ${JSON.stringify(localPython)}, theirs: ${JSON.stringify(remotePython)}`,
+      });
+    }
   }
   // A conflict an EARLIER sync handed over stays a conflict until its key's
   // fingerprint moves. Once the base is the latest version the merge above
@@ -3716,7 +3760,7 @@ async function sync(args = []) {
   // let the next push erase the other side's change after all.
   const recorded = force ? null : readBase(root, org, app);
   if (recorded) {
-    const fingerprints = conflictFingerprints(localHashes, rawCrons, localPublicList);
+    const fingerprints = conflictFingerprints(localHashes, rawCrons, localPublicList, localPython);
     for (const key of unresolvedConflicts(recorded.conflicts, fingerprints)) {
       // Re-decided above (the other side moved again), or no longer a
       // difference at all (the file now equals theirs).
@@ -3737,6 +3781,7 @@ async function sync(args = []) {
   const metaChanged = [];
   if (!sameJson(mergedCrons, localCronList)) metaChanged.push("schedules");
   if (!sameJson(mergedPublic, localPublicList)) metaChanged.push("public");
+  if (!sameJson(mergedPython, localPython)) metaChanged.push("python");
 
   // Everything above was a read. Interleaving download and write meant a
   // failure partway through left a checkout that was half one version and
@@ -3745,7 +3790,11 @@ async function sync(args = []) {
   writeFiles(root, parked);
   for (const path of removals) unlinkSync(join(root, path));
   if (metaChanged.length) {
-    writeManifest(root, org, app, { crons: mergedCrons, public: mergedPublic });
+    writeManifest(root, org, app, {
+      crons: mergedCrons,
+      public: mergedPublic,
+      python: mergedPython,
+    });
   }
   writeBase(root, org, app, man.version, conflicts);
   if (conflicted.length === 0) clearMerge(root);
@@ -6160,8 +6209,8 @@ async function status(args = []) {
     );
   }
 
-  const { org, app, crons: localCrons, public: localPublic } = checkout();
-  const localConfig = { crons: localCrons, public: localPublic };
+  const { org, app, crons: localCrons, public: localPublic, python } = checkout();
+  const localConfig = { crons: localCrons, public: localPublic, python };
   // Two small reads: app metadata (no file contents) and the manifest.
   // `status` used to download the entire app on every invocation — which
   // the agent skill runs every turn — purely to produce a list of changed
@@ -6228,7 +6277,7 @@ async function status(args = []) {
   const conflicts = recorded
     ? unresolvedConflicts(
         recorded.conflicts,
-        conflictFingerprints(localHashes, localCrons, localPublic),
+        conflictFingerprints(localHashes, localCrons, localPublic, python),
       )
     : [];
 
@@ -7179,9 +7228,11 @@ function setSha(manifest) {
 
 /**
  * The LATEST version's whole state in one read: `files` (path → sha256),
- * `crons` and `public`, all off the same version row. /crons and governance
- * answer for the DEPLOYED version instead, so after a failed deploy they pair
- * one version's files with another's schedules — never read "remote" there.
+ * `crons`, `public` and `python` (absent when the version has no block; null
+ * for an app with no versions), all off the same version row. /crons and
+ * governance answer for the DEPLOYED version instead, so after a failed deploy
+ * they pair one version's files with another's schedules — never read "remote"
+ * there.
  */
 async function fetchManifest(org, app) {
   const res = await apiFetch(`/api/apps/${org}/${app}/manifest`);
@@ -7195,7 +7246,7 @@ async function fetchManifest(org, app) {
   // entire local checkout on the strength of it.
   if (res.status === 404) {
     if (body.code === "no_versions") {
-      return { version: 0, sha256: "", files: {}, crons: [], public: [] };
+      return { version: 0, sha256: "", files: {}, crons: [], public: [], python: null };
     }
     throw new Error(
       `no app "${app}" in ${org} — it may have been deleted or renamed. Run \`appato status --all\` to list the org's apps.`,

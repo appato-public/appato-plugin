@@ -1,6 +1,6 @@
 {
   "name": "appato",
-  "version": "0.1.110",
+  "version": "0.1.111",
   "description": "Build and deploy internal utility apps on appato",
   "author": {
     "name": "appato"
