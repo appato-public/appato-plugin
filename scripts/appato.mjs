@@ -48,7 +48,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "18ff936c5319";
+const BUILD = "166b5d26ac55";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -1010,7 +1010,10 @@ usage:
                             (--all: everything retained; exits immediately).
                             --rid <rid> follows ONE request, all-time: the id
                             every row, APPATO_RESPONSE and failing check
-                            print
+                            print, or one Python job (the id python.start
+                            returned). --source <csv> keeps only those
+                            sources: http, webhook, app, browser, cron, data,
+                            console, email, deploy, python
   appato logs --console [--since <1h|24h>] [-n <count>] [--rid <rid>] [--json]
                             raw server console.log output (~7-day window).
                             --rid <rid> narrows it to the lines ONE request
@@ -5788,7 +5791,11 @@ async function logs(args = []) {
         `✗ ${g.type}: ${g.sample?.message ?? ""} ×${g.count} all-time  first ${vTag(g.firstV)} ${ago(g.firstTs)} · last ${vTag(g.lastV)} ${ago(g.lastTs)}${groupMarker(g, body.deployedVersion)}`,
       );
       for (const f of g.sample?.exception?.frames ?? []) {
-        console.log(`    at ${f.function ?? "?"} (${f.filename}:${f.lineno}:${f.colno})`);
+        // A Python frame has a line and no column: leave out what is missing.
+        const at = [f.filename, f.lineno, f.colno]
+          .filter((part) => part !== undefined && part !== null)
+          .join(":");
+        console.log(`    at ${f.function ?? "?"} (${at})`);
       }
       // Auto-blame: which push likely introduced this (server-computed).
       if (g.blame) {
@@ -5853,11 +5860,17 @@ async function logs(args = []) {
     if (s.truncated) parts.push(`some entries are truncated`);
     console.log(`⚠ ${parts.join("; ")} — the picture above is incomplete.`);
   }
-  if (rid !== undefined) {
+  if (rid !== undefined && !rid.startsWith("j_")) {
     // The timeline holds the request's structured events; the firehose holds
     // what its server code PRINTED. Neither is the other, so a rid lookup
     // always names its other half.
     console.log(`Server console output for this request: \`appato logs --console --rid ${rid}\`.`);
+  } else if (rid !== undefined) {
+    // A Python job is not a request: what it printed IS in the timeline, and
+    // the firehose knows only request ids.
+    console.log(
+      `Everything a Python job printed is above (source python). Its result: python.job("${rid}") from the app's server.`,
+    );
   }
   emit("APPATO_LOGS", {
     app: `${org}/${app}`,
