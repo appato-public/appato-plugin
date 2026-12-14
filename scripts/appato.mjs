@@ -48,7 +48,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "715f177ef067";
+const BUILD = "305a91fc1f4e";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -6292,8 +6292,12 @@ async function logs(args = []) {
     console.log(`── errors ──`);
     for (const g of groups) {
       if (g.firstV != null && g.firstV === body.deployedVersion) newGroups++;
+      // The sample's message already starts with its type, so an exception is named from its
+      // own two parts, as the console does: never `TypeError: TypeError: …`.
+      const ex = g.sample?.exception;
+      const title = ex ? `${ex.type}: ${ex.value}` : `${g.type}: ${g.sample?.message ?? ""}`;
       console.log(
-        `✗ ${g.type}: ${g.sample?.message ?? ""} ×${g.count} all-time  first ${vTag(g.firstV)} ${ago(g.firstTs)} · last ${vTag(g.lastV)} ${ago(g.lastTs)}${groupMarker(g, body.deployedVersion)}`,
+        `✗ ${title} ×${g.count} all-time  first ${vTag(g.firstV)} ${ago(g.firstTs)} · last ${vTag(g.lastV)} ${ago(g.lastTs)}${groupMarker(g, body.deployedVersion)}`,
       );
       for (const f of g.sample?.exception?.frames ?? []) {
         // A Python frame has a line and no column: leave out what is missing.
