@@ -48,7 +48,7 @@ import { gzipSync } from "node:zlib";
 // GENERATED FILE — do not edit. Derived from cli/src/*.mjs by
 // `npm run build:cli`. `npm run verify` fails when this file is stale.
 
-const BUILD = "305a91fc1f4e";
+const BUILD = "2a28a6eb621a";
 
 // ---------------------------------------------------------------------------
 // cli/src/config.mjs
@@ -4481,15 +4481,6 @@ const PY_JOBS_LIMIT = 20;
 const PY_JOBS_MAX = 500;
 const PY_STATUSES = ["queued", "running", "ok", "failed", "cancelled"];
 const PY_MARK = { queued: "○", running: "●", ok: "✓", failed: "✗", cancelled: "–" };
-/** Why a job's container ended, as a sentence (the platform's six words, docs/PYTHON.md PY37). */
-const PY_ENDED = {
-  out_of_memory: "it ran out of memory",
-  timeout: "it reached its time limit",
-  stopped: "it was stopped",
-  reclaimed: "its machine was taken back",
-  exited: "its process exited",
-  other: "for a reason the platform has no word for",
-};
 
 /**
  * Python functions (docs/PYTHON.md, CLI). Five verbs over four routes: `python` prints what
@@ -4746,9 +4737,6 @@ async function pyJob(app, base, id, args) {
   if (found.seconds !== undefined)
     console.log(`  time:     ${pySeconds(found.seconds)} of container time`);
   console.log(`  used:     ${pyJobUsed(found)}`);
-  if (found.containerEnd) {
-    console.log(`  ended:    ${found.containerEnd} — ${PY_ENDED[found.containerEnd]}`);
-  }
   if (found.input !== undefined) console.log(`  input:    ${pyShown(found, "input")}`);
   pyPrintResult(found);
   pyEmitJob(app, found);
