@@ -502,14 +502,15 @@ from Workspace → Billing in the console.
     client/             the browser half
       index.html        a page, served at /
       app.tsx           what the page loads
+    python/             Python functions the server starts by name (optional)
     public/             files served exactly as they are
     _dev/               your scripts, notes, data prep and tests: saved
                         with every push, never built, never served
   ```
 
   `client/` is browser code, `shared/` is both, root `public/` is static
-  files, `_dev/` is work that isn't the app, and everything else is server
-  code. Server code cannot import a
+  files, `python/` is Python functions, `_dev/` is work that isn't the app,
+  and everything else is server code. Server code cannot import a
   `client/` file and browser code cannot import a server file — a push that
   tries fails and names both files. What both halves need goes in `shared/`.
   `shared/` code is checked as server code too, so a `document` or `window`
@@ -594,6 +595,15 @@ from Workspace → Billing in the console.
   checked as server code), or only on this machine (a sandbox's disk
   disappears). App code can't import from `_dev/`. Details, Python and large
   outputs: `appato guide scratch`.
+
+- **Python goes in `python/`, and the server calls it.** A file
+  `python/report.py` with a `run(input)` function is a function named
+  `report`: call it from your server with `python.start("report", input)`,
+  which queues a job in its own container, with its pip packages from
+  `python/requirements.txt` and the same storage and files the server has.
+  Use it for a library JavaScript lacks or for work too long or too heavy for
+  a request; it is charged for the time its container exists. Read
+  `appato guide python` before writing one.
 
 - **Packages are declared in `package.json`** and imported by name:
 
@@ -703,6 +713,7 @@ text is at https://appato.com/docs/<topic>.md.
 - `data` — Shared data & realtime: key/value storage, server-only SQL, and live updates between browsers
 - `files` — File uploads: scoped blob storage for images, PDFs and exports
 - `schedules` — Scheduled jobs & deferred tasks: cron schedules that travel with the version, and one-shot deferred work
+- `python` — Python & GPUs: models, video, data work: Python functions the app's server starts as jobs (CPU today)
 - `domains` — Custom domains: buying a domain and giving the app a real address
 - `email` — Email: the app sends and receives its own mail
 - `inspect` — Inspecting app data and files: reading and fixing what a deployed app stored
